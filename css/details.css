@@ -1450,3 +1450,6 @@ li.pop .vst-t,li.pop .grow{background:linear-gradient(currentColor,currentColor)
 .pl-add input[name=m]{width:74px;flex:none}
 .pl-old{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--crit-soft);border-radius:10px;padding:8px 12px;margin:8px 0}
 .pl-old>span:first-child{flex:1;min-width:200px}
+.pl-old.pl-ai{background:var(--accent-soft)}
+.aiea-box[hidden]{display:none}
+#aiea-txt{font-family:var(--f-mono);font-size:.82rem;width:100%;min-height:200px}

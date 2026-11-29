@@ -125,6 +125,7 @@ function renderPlanCal() {
   const by = {};
   items.forEach((t) => (by[t.date] = by[t.date] || []).push(t));
   const short = (t) =>
+    t.plan === "aiea" ? (t.title || "").replace(/ · [^:]*:\s*/, " · ").replace(/^🏁 Project: /, "🏁 ") :
     (t.title || "")
       .split(":")[0]
       .replace(/^Kaggle Learn – /, "Kaggle ")
@@ -146,13 +147,14 @@ function renderPlanCal() {
     nextOk = S.plM < hi;
   box.innerHTML = `<div class="pl-head"><button class="btn sm" type="button" data-plm="-1" ${prevOk ? "" : "disabled"} aria-label="Previous month">‹</button><h2>${esc(first.toLocaleString("en-GB", { month: "long", year: "numeric" }))}</h2><button class="btn sm" type="button" data-plm="1" ${nextOk ? "" : "disabled"} aria-label="Next month">›</button><button class="btn sm ghost" type="button" data-pltoday>Today</button></div>${
     spTodos().length ?
-      `<div class="pl-old"><span><b>Start fresh:</b> remove all ${pl(freshTodos().length, "self-study session")} and ${pl(spCourses().length, "course")}, with their logged time.</span>${
+      `<div class="pl-old"><span><b>Start fresh:</b>${S.courses.some(keepAi) ? " (the AI Engineering Academy stays)" : ""} remove all ${pl(freshTodos().length, "self-study session")} and ${pl(spCourses().length, "course")}, with their logged time.</span>${
         S.spAsk === "rm" ?
           `<span class="small">Remove all of it? This can't be undone.</span><button class="btn sm solid-danger" type="button" data-sp="rm-yes" ${S.spBusy ? "disabled" : ""}>${S.spBusy ? "Removing…" : "Yes, remove"}</button><button class="btn sm" type="button" data-sp="cancel">Cancel</button>`
         : `<button class="btn sm danger" type="button" data-sp="rm">Remove all of it</button>`
       }</div>`
     : ""
   }
+    ${hub.aieaCheck && !hub.aieaCheck() ? `<div class="pl-old pl-ai"><span><b>AI Engineering Academy</b> · 57 sessions from 1 Dec, Tue/Thu/Sat, 90 min</span><button class="btn sm primary" type="button" data-aiea="add">Add to the plan</button></div>` : ""}
     <div class="pl-grid">${g}</div>
     <div class="pl-detail"><div class="sechead" style="margin:0"><h3>${esc(fmtDate(S.plSel))}${S.plSel === tk ? " · Today" : ""}</h3><span class="meta">${sel.length ? fmtMins(mins) + " planned" : "Nothing planned"}</span></div>
       ${sel.length ? `<ul class="rows">${sel.map((t) => `<li class="${t.done ? "done" : ""}"><input type="checkbox" data-todo="${esc(t.id)}" ${t.done ? "checked" : ""} aria-label="Done: ${esc(t.title)}"><span class="grow"><span>${t.cat ? catTag(t.cat) + " " : ""}${esc(t.title)}</span>${t.finMod ? `<div class="sub ok-t">Finishes this module</div>` : ""}</span><button class="x tl-ed" type="button" data-todoedit="${esc(t.id)}" aria-label="Edit">${SVG(ICON.edit)}</button></li>`).join("")}</ul>` : `<p class="small muted" style="margin:0">${items.length ? "Nothing planned for this day." : "Your plan is empty. Pick a day and add what you'll study."}</p>`}
@@ -358,11 +360,12 @@ function spTicked(t, on) {
 }
 // start fresh: clears every course and self-study session (the old 16-week plan included), plus the time logged on them
 const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
-const spCourses = () => S.courses;
-const freshTodos = () => S.todos.filter((t) => t.plan === "sp16" || t.kind === "self");
+const keepAi = (x) => x.id === "ai-engineering-academy" || x.plan === "aiea" || x.course === "ai-engineering-academy";
+const spCourses = () => S.courses.filter((c) => !keepAi(c));
+const freshTodos = () => S.todos.filter((t) => (t.plan === "sp16" || t.kind === "self") && !keepAi(t));
 const spTime = () => {
   const tids = new Set(freshTodos().map((t) => t.id)),
-    cids = new Set(S.courses.map((c) => c.id));
+    cids = new Set(spCourses().map((c) => c.id));
   return S.time.filter((x) => (String(x.id).startsWith("sp-") && tids.has(String(x.id).slice(3))) || (x.type === "course" && cids.has(x.ref)) || (x.type === "self" && tids.has(x.ref)));
 };
 async function removeWholePlan() {
@@ -392,7 +395,7 @@ function renderStudyPlanBox() {
     cs = spCourses();
   box.hidden = !spTodos().length;
   if (box.hidden) return (box.innerHTML = "");
-  box.innerHTML = `<div class="sp-txt"><b>Start fresh</b><span class="small muted">Removes all ${pl(cs.length, "course")}${cs.length ? ` (${esc(cs.map((c) => c.name).join(", "))})` : ""} and all ${pl(all.length, "self-study session")}, with their logged time. They come off Today, the calendar and Courses. The Study plan stays, empty and ready for what you add next.</span></div><span class="sp-act">${
+  box.innerHTML = `<div class="sp-txt"><b>Start fresh</b><span class="small muted">Removes all ${pl(cs.length, "course")}${cs.length ? ` (${esc(cs.map((c) => c.name).join(", "))})` : ""} and all ${pl(all.length, "self-study session")}, with their logged time. They come off Today, the calendar and Courses. The Study plan${S.courses.some(keepAi) ? " and the AI Engineering Academy stay" : " stays, ready for what you add next"}.</span></div><span class="sp-act">${
     S.spAsk === "rm"
       ? `<span class="small">Remove all of it? This can't be undone.</span><button class="btn sm solid-danger" type="button" data-sp="rm-yes" ${S.spBusy ? "disabled" : ""}>${S.spBusy ? "Removing…" : "Yes, remove"}</button><button class="btn sm" type="button" data-sp="cancel">Cancel</button>`
       : `<button class="btn sm danger" type="button" data-sp="rm">Remove all of it</button>`
@@ -414,6 +417,7 @@ document.addEventListener("click", (e) => {
 });
 function renderCourses() {
   renderStudyPlanBox();
+  hub.renderAiea?.();
   const sums = S.courses.map(courseStats),
     tw = sums.reduce((a, x) => a + x.week, 0),
     md = sums.reduce((a, x) => a + x.done, 0),

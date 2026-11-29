@@ -26,3 +26,5 @@ import "./js/routine.js";
 import "./js/boot.js";
 import "./js/edit.js";
 import "./js/opening.js";
+import "./js/aiea.js";
+import "./js/motion.js";

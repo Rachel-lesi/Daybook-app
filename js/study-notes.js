@@ -59,6 +59,12 @@ const NOTE_TAGS = [
   ["slides", "Slides"],
   ["reading", "Reading"],
   ["tips", "Tips"],
+  ["textbook", "Textbooks (PDF)"],
+  ["classnotes", "After-class notes"],
+  ["workbook", "Practice workbook"],
+  ["solutions", "Worked solutions"],
+  ["realworld", "AI in the Real World"],
+  ["project", "Project resources"],
   ["other", "Other"],
 ];
 const isCur = (s) => (s.sem || "") === (S.curSem || "");
