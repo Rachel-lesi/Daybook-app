@@ -1,6 +1,6 @@
 // Keeps Daybook opening instantly and working offline.
 // Bump VERSION whenever you upload changed files so devices pick them up.
-const VERSION = "daybook-v115";
+const VERSION = "daybook-v116";
 const SHELL = [
   "./",
   "./index.html",

@@ -300,7 +300,8 @@ function noteFolders(space) {
 // a course can have its own note groups (e.g. the AI course's "AI in the Real World"); everything else uses the shared list
 const tagsFor = (k) => {
   const c = k && k.startsWith("c:") && S.courses.find((x) => "c:" + x.id === k);
-  return c && Array.isArray(c.noteTags) && c.noteTags.length ? c.noteTags : NOTE_TAGS;
+  const own = c && Array.isArray(c.noteTags) ? c.noteTags.filter((t) => t && t.key).map((t) => [t.key, t.label || t.key]) : [];
+  return own.length ? own : NOTE_TAGS;
 };
 const tagLabel = (n) => (tagsFor(nKey(n)).find((t) => t[0] === n.tag) || NOTE_TAGS.find((t) => t[0] === n.tag) || ["", "Note"])[1];
 const fileBusy = {};
@@ -359,7 +360,9 @@ function renderNotes() {
   const k = S.noteSubj,
     all = byK(k).sort((a, b) => (b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || ""));
   const TAGS = tagsFor(k),
-    tags = [...TAGS, ...NOTE_TAGS.filter(([v]) => !TAGS.some((t) => t[0] === v))].filter(([v]) => all.some((n) => (n.tag || "other") === v));
+    known = [...TAGS, ...NOTE_TAGS.filter(([v]) => !TAGS.some((t) => t[0] === v))],
+    odd = [...new Set(all.map((n) => n.tag || "other"))].filter((v) => !known.some((t) => t[0] === v)).map((v) => [v, ({ textbook: "Textbooks (PDF)", classnotes: "After-class notes", workbook: "Practice workbook", solutions: "Worked solutions", realworld: "AI in the Real World", project: "Project resources" })[v] || v]),
+    tags = [...known, ...odd].filter(([v]) => all.some((n) => (n.tag || "other") === v));
   if (!TAGS.some((t) => t[0] === S.noteTag)) S.noteTag = TAGS[0][0];
   if (S.noteTagF && !tags.some((t) => t[0] === S.noteTagF)) S.noteTagF = "";
   const list = S.noteTagF ? all.filter((n) => (n.tag || "other") === S.noteTagF) : all;

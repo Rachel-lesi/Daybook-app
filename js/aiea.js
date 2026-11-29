@@ -16,6 +16,7 @@ const NOTE_GROUPS = [
   ["reading", "Reading"],
   ["other", "Other"],
 ];
+const GROUPS_DB = NOTE_GROUPS.map(([key, label]) => ({ key, label })); // Firestore can't store a list inside a list
 const isAiea = (t) => t.plan === "aiea" || t.course === CID;
 const sessId = (d) => "aiea-s-" + d.replace(/-/g, "");
 const msId = (d) => "aiea-m-" + d.replace(/-/g, "");
@@ -85,7 +86,7 @@ function buildOps() {
     target: (ex && ex.target) || AIEA.target,
     modules: [...ordered, ...extra],
     skills: [...new Set([...((ex && ex.skills) || []), ...AIEA.skills.map(([, t]) => tagMap[t])])],
-    noteTags: NOTE_GROUPS,
+    noteTags: GROUPS_DB,
   };
   const have = new Set(S.todos.map((t) => t.id)),
     todos = [];
@@ -169,7 +170,7 @@ function migrate() {
   const c = S.courses.find((x) => x.id === CID);
   if (fixed || !c || !hub.db) return;
   fixed = true;
-  if (JSON.stringify(c.noteTags) !== JSON.stringify(NOTE_GROUPS)) hub.batchColl("courses", [["set", CID, { ...strip(c), noteTags: NOTE_GROUPS }]]);
+  if (JSON.stringify(c.noteTags) !== JSON.stringify(GROUPS_DB)) hub.batchColl("courses", [["set", CID, { ...strip(c), noteTags: GROUPS_DB }]]).catch(console.error);
   const ops = [];
   S.snotes.forEach((n) => {
     if (n.course !== CID || !/add it here as a link|its PDF link is added/.test(n.body || "")) return;
