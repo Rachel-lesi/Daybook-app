@@ -1,6 +1,6 @@
 // Keeps Daybook opening instantly and working offline.
 // Bump VERSION whenever you upload changed files so devices pick them up.
-const VERSION = "daybook-v106";
+const VERSION = "daybook-v108";
 const SHELL = [
   "./",
   "./index.html",
@@ -34,6 +34,7 @@ const SHELL = [
   "./js/boot.js",
   "./js/edit.js",
   "./js/opening.js",
+  "./js/motion.js",
   "./js/opening-cards.js",
   "./css/base.css",
   "./css/components.css",

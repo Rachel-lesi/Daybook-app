@@ -391,7 +391,7 @@ function loadTask(id, opts = {}) {
   etab = isNew ? "task" : opts.tab || "day";
   if (typeof id === "object") pendingNew = null;
   drawTask();
-  if (!opts.keepScroll) window.scrollTo(0, 0);
+  if (!opts.keepScroll) window.scrollTo({ top: 0, behavior: "instant" });
   afterDraw();
   if (isNew) $("#t-title")?.focus();
   if (moved && mode === "view") {
@@ -690,7 +690,6 @@ function drawView() {
     doneSteps = daySteps.filter(([s]) => s.done),
     openBn = t.bottlenecks.map((x, i) => [x, i]).filter(([x]) => x.issue && !x.solved),
     showN = pvOpen.has("allsteps") ? 99 : 5,
-    rows = tlRows(t, false),
     prevDay = t.days[pi - 1],
     nextDay = t.days[pi + 1],
     dayWord = pg.day === todayKey() ? "Today" : fullDay(pg.day);
@@ -710,7 +709,7 @@ function drawView() {
     })
     .join("");
   const detBody = (pg.html ? html(pg.html) : "") + docList(pg, "det") || `<p class="small muted" style="margin:0">Nothing yet. Write what you found once you're done.</p>`;
-  return `<div class="tp-bar"><button type="button" class="tp-back" id="t-close">← Tasks</button><div class="tp-act"><button class="btn" type="button" data-goedit="log">Log update</button><button class="btn primary" type="button" data-goedit="day">${SVG(ICON.edit)}Edit</button></div></div>
+  return `<div class="tp-bar"><button type="button" class="tp-back" id="t-close">← Tasks</button><div class="tp-act"><button class="btn primary" type="button" data-goedit="day">${SVG(ICON.edit)}Edit</button></div></div>
   <div class="pv">
     <header class="pv-head" data-u="${esc(t.urgency || "medium")}">
       ${parent ? `<button type="button" class="tk-crumb" data-openrel="${esc(parent.id)}">↰ Continues from <b>${esc(parent.title)}</b></button>` : ""}
@@ -744,7 +743,6 @@ function drawView() {
       }
     </section>
 
-    ${rows.length ? `<section class="pv-recent"><div class="pv-sh">Recent</div>${tlList(rows.slice(0, 3), true)}</section>` : ""}
 
     <section class="pv-list"><div class="pv-sh">More</div>
       ${more("det", "Details & findings", "", detBody, pg.html || (pg.detDocs || []).length ? "" : '<span class="tl-tag warn">empty</span>')}
@@ -752,7 +750,6 @@ function drawView() {
       ${more("refl", "Reflection", "", hub.taskReflBlock ? hub.taskReflBlock(t, pg.day) : "")}
       ${dayBn.some(([x]) => x.solved) ? more("solved", "Solved bottlenecks", dayBn.filter(([x]) => x.solved).length, dayBn.filter(([x]) => x.solved).map(([x]) => vbn(x)).join("")) : ""}
       ${t.days.length > 1 ? more("days", "Other days", t.days.length - 1, `<div class="pv-days">${otherDays}</div>`) : ""}
-      ${more("tl", "Full timeline", t.log.length, `<div class="plg-list pv-tl">${drawLog(t, false)}</div>`)}
       ${more("about", "About & connected tasks", "", `${t.overviewHtml || t.overview ? `<div class="kv-b" style="border:0;padding:0"><span class="kv-l">Goal</span>${html(rich(t, "overview"))}</div>` : ""}${aboutBlock}${relBlock}`)}
     </section>
   </div>`;
@@ -765,8 +762,8 @@ function drawEdit() {
     tabs = [
       ["day", `Day · ${dayLbl(pg.day)}`],
       ["task", "Task info"],
-      ["log", "Updates"],
     ];
+  if (etab === "log") etab = "day"; // the update log is no longer shown; steps, bottlenecks and status still record by themselves
   let body = "";
   if (etab === "day") body = editDay(t, pg);
   else if (etab === "task") body = editInfo(t);
@@ -946,7 +943,7 @@ function redrawKeep(focusId) {
     if (v && id !== focusId && $("#" + id)) $("#" + id).value = v;
   });
   growAll();
-  window.scrollTo(0, sc);
+  window.scrollTo({ top: sc, behavior: "instant" });
   if (focusId === "t-note" && $("#tf .plg-list")) $("#tf .plg-list").scrollTop = 0;
   else if (lsc !== undefined && $("#tf .plg-list")) $("#tf .plg-list").scrollTop = lsc;
   clampMore();
@@ -1026,7 +1023,7 @@ function finishEdit() {
     shownHash = location.hash;
   }
   drawTask();
-  window.scrollTo(0, 0);
+  window.scrollTo({ top: 0, behavior: "instant" });
   afterDraw();
   toast("Saved");
 }
@@ -1052,7 +1049,7 @@ function goMode(m, tab) {
   if (tab) etab = tab;
   confirmDel = false;
   drawTask();
-  window.scrollTo(0, 0);
+  window.scrollTo({ top: 0, behavior: "instant" });
   afterDraw();
   if (m === "edit" && etab === "log") $("#t-note")?.focus();
 }
@@ -1194,7 +1191,7 @@ $("#tf").addEventListener("click", (e) => {
       const y = scrollY;
       drawTask();
       afterDraw();
-      scrollTo(0, y);
+      scrollTo({ top: y, behavior: "instant" });
       return;
     }
     const l = $("#tf .plg-list"),
@@ -1491,7 +1488,7 @@ $("#tf").addEventListener("click", (e) => {
         shownHash = location.hash;
       }
       drawTask();
-      window.scrollTo(0, 0);
+      window.scrollTo({ top: 0, behavior: "instant" });
       afterDraw();
     }
   }
