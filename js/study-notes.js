@@ -305,16 +305,33 @@ const tagsFor = (k) => {
 };
 const tagLabel = (n) => (tagsFor(nKey(n)).find((t) => t[0] === n.tag) || NOTE_TAGS.find((t) => t[0] === n.tag) || ["", "Note"])[1];
 const fileBusy = {};
+// files attached to a note (an uploaded-file item has one; any note or link can have more attached)
+const filesOf = (n) => (Array.isArray(n.files) && n.files.length ? n.files : n.fileId ? [{ id: n.fileId, name: n.fileName || n.title, size: n.size || 0, type: n.mime || "" }] : []);
+let fileRm = "";
+const fileRows = (n) => {
+  const fs = filesOf(n);
+  return fs.length || fileBusy[n.id]
+    ? `<ul class="nt-files">${fs
+        .map(
+          (f) =>
+            `<li><span class="nt-fic">${esc((f.name || "").split(".").pop().toUpperCase().slice(0, 4) || "FILE")}</span><button type="button" class="linkbtn nt-file" data-file-open="${esc(n.id)}|${esc(f.id)}">${esc(f.name)}</button><span class="small muted">${esc(fmtSize(f.size || 0))}${fileBusy[f.id] ? " · " + esc(fileBusy[f.id]) : ""}</span><span class="nt-fact"><button type="button" class="btn sm" data-file-open="${esc(n.id)}|${esc(f.id)}">Open</button><button type="button" class="btn sm ghost" data-file-save="${esc(n.id)}|${esc(f.id)}">Download</button>${
+              n.kind === "file" && fs.length === 1 ? "" : `<button type="button" class="btn sm ghost danger" data-file-rm="${esc(n.id)}|${esc(f.id)}">${fileRm === n.id + "|" + f.id ? "Tap again to remove" : "✕"}</button>`
+            }</span></li>`,
+        )
+        .join("")}${fileBusy[n.id] ? `<li class="small">${esc(fileBusy[n.id])}</li>` : ""}</ul>`
+    : "";
+};
 function noteCard(n, showFolder) {
   const open = S.noteOpen === n.id,
     long = (n.body || "").length > 220;
   return `<article class="note ${n.kind === "link" ? "is-link" : ""}"><div class="nt-top">${showFolder ? `<span class="tag ${n.course ? "" : hub.subjCls(n.subj)}">${esc(folderLabel(nKey(n)))}</span>` : ""}<span class="hl-tag">${esc(tagLabel(n))}</span><span class="small muted">${esc(fmtDate(isoDay(n.updatedAt || n.createdAt)))}</span></div>
     <h4>${
       n.kind === "file" ?
-        `${SVG(ICON.note)}<button type="button" class="linkbtn nt-file" data-file-open="${esc(n.id)}">${esc(n.title)}</button> <span class="small muted">${esc((n.fileName || "").split(".").pop().toUpperCase())} · ${esc(fmtSize(n.size || 0))}${fileBusy[n.id] ? " · " + esc(fileBusy[n.id]) : ""}</span>`
+        `${SVG(ICON.note)}${esc(n.title)}`
       : n.kind === "link" ? `${SVG(ICON.link)}<a href="${esc(linkUrl(n.url || ""))}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="small muted">${esc(hostOf(n.url || ""))}</span>` : esc(n.title)}</h4>
     ${n.body ? `<div class="nt-body ${open || !long ? "" : "clip"}">${esc(n.body)}</div>${long ? `<button type="button" class="btn sm ghost" data-note-open="${esc(n.id)}">${open ? "Show less" : "Read more"}</button>` : ""}` : ""}
-    <div class="nt-act">${n.kind === "file" ? `<button type="button" class="btn sm" data-file-open="${esc(n.id)}">Open</button><button type="button" class="btn sm ghost" data-file-save="${esc(n.id)}">Download</button>` : ""}<button type="button" class="btn sm ghost" data-note-edit="${esc(n.id)}">Edit</button><button type="button" class="btn sm ghost danger" data-note-del="${esc(n.id)}">${S.noteDel === n.id ? "Tap again to delete" : "Delete"}</button></div></article>`;
+    ${fileRows(n)}
+    <div class="nt-act">${hub.db ? `<label class="btn sm ghost nt-attach">${filesOf(n).length ? "Attach another file" : "Attach PDF / file"}<input type="file" data-attach="${esc(n.id)}" accept=".pdf,application/pdf,image/*,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.ipynb,.zip" hidden></label>` : ""}<button type="button" class="btn sm ghost" data-note-edit="${esc(n.id)}">Edit</button><button type="button" class="btn sm ghost danger" data-note-del="${esc(n.id)}">${S.noteDel === n.id ? "Tap again to delete" : "Delete"}</button></div></article>`;
 }
 function renderNotes() {
   const box = $("#st-notes");
@@ -633,7 +650,7 @@ document.addEventListener("click", (e) => {
     } else {
       const gone = S.snotes.find((x) => x.id === d.noteDel);
       del("snotes", d.noteDel);
-      if (gone && gone.kind === "file" && gone.fileId) deleteFile(gone.fileId).catch(console.error);
+      if (gone) filesOf(gone).forEach((f) => deleteFile(f.id).catch(console.error));
       S.noteDel = null;
       toast("Deleted");
     }
@@ -761,7 +778,8 @@ document.addEventListener("submit", (e) => {
     title: ti,
     body: $("#nt-body").value,
     url,
-    ...(ed && ed.kind === "file" ? { fileId: ed.fileId, fileName: ed.fileName, size: ed.size, mime: ed.mime || "" } : {}),
+    ...(ed && ed.fileId ? { fileId: ed.fileId, fileName: ed.fileName, size: ed.size, mime: ed.mime || "" } : {}),
+    ...(ed && Array.isArray(ed.files) ? { files: ed.files } : {}),
     tag,
     createdAt: ed ? ed.createdAt : nowISO(),
     updatedAt: nowISO(),
@@ -805,17 +823,16 @@ document.addEventListener("change", (e) => {
 });
 
 // ---------- uploaded files: open in a new tab, or save to the device
-async function fileBlob(n) {
-  fileBusy[n.id] = "Loading…";
+async function fileBlob(n, f) {
+  fileBusy[f.id] = "Loading…";
   renderNotes();
   try {
-    return await getFile(n.fileId, (i, t) => {
-      fileBusy[n.id] = `Loading… ${Math.round((i / t) * 100)}%`;
-      const el = document.querySelector(`[data-file-open="${n.id}"] + .small`);
-      if (el) el.textContent = el.textContent.replace(/ · Loading.*$/, "") + " · " + fileBusy[n.id];
+    return await getFile(f.id, (i, t) => {
+      fileBusy[f.id] = `Loading… ${Math.round((i / t) * 100)}%`;
+      document.querySelectorAll(`[data-file-open="${n.id}|${f.id}"] + .small`).forEach((el) => (el.textContent = el.textContent.replace(/ · Loading.*$/, "") + " · " + fileBusy[f.id]));
     });
   } finally {
-    delete fileBusy[n.id];
+    delete fileBusy[f.id];
     renderNotes();
   }
 }
@@ -830,23 +847,66 @@ document.addEventListener("change", (e) => {
     p.textContent = f.size > MAX_MB * 1048576 ? `This file is ${fmtSize(f.size)}. The limit is ${MAX_MB} MB.` : `${f.name} · ${fmtSize(f.size)}`;
   }
 });
+// attach a file to an existing card (e.g. the textbook PDF to its volume card). Files are only ever added, never replaced.
+document.addEventListener("change", async (e) => {
+  const id = e.target.dataset && e.target.dataset.attach;
+  if (!id || !e.target.files[0]) return;
+  const f = e.target.files[0];
+  e.target.value = "";
+  fileBusy[id] = "Uploading…";
+  renderNotes();
+  try {
+    const fid = await uploadFile(f, (i, t) => {
+      fileBusy[id] = t > 1 ? `Uploading ${f.name}… ${Math.round((i / t) * 100)}%` : `Uploading ${f.name}…`;
+      renderNotes();
+    });
+    const n = S.snotes.find((x) => x.id === id);
+    if (!n) return;
+    const rec = { ...strip(n), files: [...filesOf(n), { id: fid, name: f.name, size: f.size, type: f.type || "", at: nowISO() }], updatedAt: nowISO() };
+    if (/ · not yet available$/.test(rec.title || "")) rec.title = rec.title.replace(/ · not yet available$/, "");
+    put("snotes", id, rec);
+    toast("Attached " + f.name);
+  } catch (err) {
+    toast(err.message || "Upload failed. Check your connection and try again.");
+  } finally {
+    delete fileBusy[id];
+    renderNotes();
+  }
+});
 document.addEventListener("click", async (e) => {
+  const r = e.target.closest && e.target.closest("[data-file-rm]");
+  if (r) {
+    const v = r.dataset.fileRm;
+    if (fileRm !== v) {
+      fileRm = v;
+      return renderNotes();
+    }
+    fileRm = "";
+    const [nid, fid] = v.split("|"),
+      n = S.snotes.find((x) => x.id === nid);
+    if (!n) return;
+    put("snotes", nid, { ...strip(n), files: filesOf(n).filter((x) => x.id !== fid), ...(n.fileId === fid ? { fileId: "", fileName: "", size: 0, mime: "" } : {}), updatedAt: nowISO() });
+    deleteFile(fid).catch(console.error);
+    toast("File removed");
+    return;
+  }
   const b = e.target.closest && e.target.closest("[data-file-open],[data-file-save]");
   if (!b) return;
-  const id = b.dataset.fileOpen || b.dataset.fileSave,
-    n = S.snotes.find((x) => x.id === id);
-  if (!n || !n.fileId) return;
+  const [nid, fid] = (b.dataset.fileOpen || b.dataset.fileSave).split("|"),
+    n = S.snotes.find((x) => x.id === nid),
+    f = n && filesOf(n).find((x) => x.id === fid);
+  if (!f) return;
   const save = !!b.dataset.fileSave,
     // open the tab straight away (browsers block tabs opened after a wait), then fill it in
     w = save ? null : window.open("", "_blank");
   try {
-    const blob = await fileBlob(n),
+    const blob = await fileBlob(n, f),
       url = URL.createObjectURL(blob);
     if (w) w.location.href = url;
     else {
       const a = document.createElement("a");
       a.href = url;
-      a.download = n.fileName || n.title;
+      a.download = f.name || n.title;
       document.body.append(a);
       a.click();
       a.remove();

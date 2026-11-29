@@ -151,7 +151,7 @@ function check() {
     sess = S.todos.filter((t) => t.id.startsWith("aiea-s-")),
     ms = S.todos.filter((t) => t.id.startsWith("aiea-m-")),
     ns = S.snotes.filter((n) => n.course === CID),
-    pdfs = ns.filter((n) => n.tag === "textbook" && ((n.kind === "link" && n.url) || (n.kind === "file" && n.fileId)));
+    pdfs = ns.filter((n) => n.tag === "textbook" && ((n.kind === "link" && n.url) || n.fileId || (Array.isArray(n.files) && n.files.length)));
   return {
     lessons: mods.length,
     done: mods.filter((m) => m.done).length,
