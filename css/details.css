@@ -1453,3 +1453,7 @@ li.pop .vst-t,li.pop .grow{background:linear-gradient(currentColor,currentColor)
 .pl-old.pl-ai{background:var(--accent-soft)}
 .aiea-box[hidden]{display:none}
 #aiea-txt{font-family:var(--f-mono);font-size:.82rem;width:100%;min-height:200px}
+.nt-drop{display:flex;align-items:center;gap:10px;border:1.5px dashed var(--line);border-radius:10px;padding:12px;cursor:pointer;background:var(--bg)}
+.nt-drop:hover{border-color:var(--accent)}
+.nt-drop input{max-width:100%}
+.nt-file{font-weight:600;text-align:left}

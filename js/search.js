@@ -125,7 +125,7 @@ function runSearch() {
       R.push({
         g: n.course ? "Course notes" : "Study notes",
         title: n.title,
-        sub: `${hub.folderLabel(hub.nKey(n))} · ${(hub.NOTE_TAGS.find((t) => t[0] === n.tag) || ["", "Note"])[1]}`,
+        sub: `${hub.folderLabel(hub.nKey(n))} · ${hub.noteTagLabel(n)}`,
         snip: match(n.title) ? "" : snippet(hay, q),
         act: `data-sr-view="${n.course ? "study-selfnotes" : "study-notes"}"`,
       });

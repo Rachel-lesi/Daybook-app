@@ -5,6 +5,17 @@ import { $, S, esc, fmtDate, nowISO, saveCats, strip, toast, todayKey } from "./
 import { AIEA } from "./aiea-data.js";
 
 const CID = "ai-engineering-academy"; // stable course key
+// note groups that belong to this course only
+const NOTE_GROUPS = [
+  ["textbook", "Textbooks (PDF)"],
+  ["classnotes", "After-class notes"],
+  ["workbook", "Practice workbook"],
+  ["solutions", "Worked solutions"],
+  ["realworld", "AI in the Real World"],
+  ["project", "Project resources"],
+  ["reading", "Reading"],
+  ["other", "Other"],
+];
 const isAiea = (t) => t.plan === "aiea" || t.course === CID;
 const sessId = (d) => "aiea-s-" + d.replace(/-/g, "");
 const msId = (d) => "aiea-m-" + d.replace(/-/g, "");
@@ -40,7 +51,7 @@ const skillOf = (lid) => tagMap[VOL_SKILL[lessonVol(lid)]] || "";
 const GUIDE = `How this course is kept in Daybook
 
 Collections in this folder (use the tag filter):
-• Textbooks (PDF): one entry per volume. A volume is only a real file once its PDF link is added; until then it is marked "not yet available".
+• Textbooks (PDF): one entry per volume. A volume only counts as available once its PDF is uploaded here (Upload PDF / file); until then it is marked "not yet available".
 • After-class notes: what was actually discussed, questions, misconceptions cleared up, takeaways, next steps.
 • Practice workbook: questions, scenarios and coding challenges to try first.
 • Worked solutions: kept separate so you attempt the workbook first.
@@ -74,6 +85,7 @@ function buildOps() {
     target: (ex && ex.target) || AIEA.target,
     modules: [...ordered, ...extra],
     skills: [...new Set([...((ex && ex.skills) || []), ...AIEA.skills.map(([, t]) => tagMap[t])])],
+    noteTags: NOTE_GROUPS,
   };
   const have = new Set(S.todos.map((t) => t.id)),
     todos = [];
@@ -101,7 +113,7 @@ function buildOps() {
       kind: "note",
       tag: "textbook",
       title: `Textbook Vol ${v} — ${topic} · not yet available`,
-      body: `AI Engineering: From Fundamentals to Intelligent Systems, Volume ${v}: ${topic}\nLessons, in teaching order: ${ids}\n\nNo PDF exists yet. When it does, add it here as a link in Textbooks (PDF), named like "Vol ${v} v1.0 — ${topic} (Claude)" or "(ChatGPT)", and keep the annotated copy you write on.`,
+      body: `AI Engineering: From Fundamentals to Intelligent Systems, Volume ${v}: ${topic}\nLessons, in teaching order: ${ids}\n\nNo PDF exists yet. When it does, upload it into Textbooks (PDF), named like "Vol ${v} v1.0 — ${topic} (Claude)" or "(ChatGPT)". When you've annotated it, upload the annotated copy as its own item ("… annotated"), so the original is never replaced.`,
     }),
   );
   AIEA.resources.forEach(([grp, name, url], i) => note("aiea-n-res" + String(i + 1).padStart(2, "0"), { kind: "link", tag: "reading", title: `${name} · ${grp}`, body: "Suggested reference, not required reading.", url }));
@@ -138,7 +150,7 @@ function check() {
     sess = S.todos.filter((t) => t.id.startsWith("aiea-s-")),
     ms = S.todos.filter((t) => t.id.startsWith("aiea-m-")),
     ns = S.snotes.filter((n) => n.course === CID),
-    pdfs = ns.filter((n) => n.tag === "textbook" && n.kind === "link" && n.url);
+    pdfs = ns.filter((n) => n.tag === "textbook" && ((n.kind === "link" && n.url) || (n.kind === "file" && n.fileId)));
   return {
     lessons: mods.length,
     done: mods.filter((m) => m.done).length,
@@ -152,7 +164,24 @@ function check() {
     next: sess.filter((t) => !t.done && t.date >= todayKey()).sort((a, b) => a.date.localeCompare(b.date))[0],
   };
 }
+let fixed = false;
+function migrate() {
+  const c = S.courses.find((x) => x.id === CID);
+  if (fixed || !c || !hub.db) return;
+  fixed = true;
+  if (JSON.stringify(c.noteTags) !== JSON.stringify(NOTE_GROUPS)) hub.batchColl("courses", [["set", CID, { ...strip(c), noteTags: NOTE_GROUPS }]]);
+  const ops = [];
+  S.snotes.forEach((n) => {
+    if (n.course !== CID || !/add it here as a link|its PDF link is added/.test(n.body || "")) return;
+    const body = n.body
+      .replace(/A volume is only a real file once its PDF link is added; until then it is marked "not yet available"\./, 'A volume only counts as available once its PDF is uploaded here (Upload PDF / file); until then it is marked "not yet available".')
+      .replace(/When it does, add it here as a link in Textbooks \(PDF\), named like ("[^"]+") or "\(ChatGPT\)", and keep the annotated copy you write on\./, 'When it does, upload it into Textbooks (PDF), named like $1 or "(ChatGPT)". When you\'ve annotated it, upload the annotated copy as its own item ("… annotated"), so the original is never replaced.');
+    if (body !== n.body) ops.push(["set", n.id, { ...strip(n), body }]);
+  });
+  if (ops.length) hub.batchColl("snotes", ops);
+}
 function render() {
+  migrate();
   const box = $("#aiea-box");
   if (!box) return;
   const v = check();

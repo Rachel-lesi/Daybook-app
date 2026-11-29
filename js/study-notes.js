@@ -22,9 +22,11 @@ import {
 import { asgTime, fmtMins } from "./today.js";
 import { EXPORT_CSS } from "./archive.js";
 import { ASG_ST, ASG_TYPES, subjOptions } from "./study.js";
+import { MAX_MB, deleteFile, fmtSize, getFile, uploadFile } from "./files.js";
 // Made available on hub for files that load earlier or need to change these values
 Object.defineProperties(hub, {
   NOTE_TAGS: { get: () => NOTE_TAGS, enumerable: true },
+  noteTagLabel: { get: () => tagLabel, enumerable: true },
   asgGroups: { get: () => asgGroups, enumerable: true },
   asgItem: { get: () => asgItem, enumerable: true },
   asgTodoLi: { get: () => asgTodoLi, enumerable: true },
@@ -59,12 +61,6 @@ const NOTE_TAGS = [
   ["slides", "Slides"],
   ["reading", "Reading"],
   ["tips", "Tips"],
-  ["textbook", "Textbooks (PDF)"],
-  ["classnotes", "After-class notes"],
-  ["workbook", "Practice workbook"],
-  ["solutions", "Worked solutions"],
-  ["realworld", "AI in the Real World"],
-  ["project", "Project resources"],
   ["other", "Other"],
 ];
 const isCur = (s) => (s.sem || "") === (S.curSem || "");
@@ -301,13 +297,23 @@ function noteFolders(space) {
     cls: "ci-" + (i % 6),
   }));
 }
+// a course can have its own note groups (e.g. the AI course's "AI in the Real World"); everything else uses the shared list
+const tagsFor = (k) => {
+  const c = k && k.startsWith("c:") && S.courses.find((x) => "c:" + x.id === k);
+  return c && Array.isArray(c.noteTags) && c.noteTags.length ? c.noteTags : NOTE_TAGS;
+};
+const tagLabel = (n) => (tagsFor(nKey(n)).find((t) => t[0] === n.tag) || NOTE_TAGS.find((t) => t[0] === n.tag) || ["", "Note"])[1];
+const fileBusy = {};
 function noteCard(n, showFolder) {
   const open = S.noteOpen === n.id,
     long = (n.body || "").length > 220;
-  return `<article class="note ${n.kind === "link" ? "is-link" : ""}"><div class="nt-top">${showFolder ? `<span class="tag ${n.course ? "" : hub.subjCls(n.subj)}">${esc(folderLabel(nKey(n)))}</span>` : ""}<span class="hl-tag">${esc((NOTE_TAGS.find((t) => t[0] === n.tag) || ["", "Note"])[1])}</span><span class="small muted">${esc(fmtDate(isoDay(n.updatedAt || n.createdAt)))}</span></div>
-    <h4>${n.kind === "link" ? `${SVG(ICON.link)}<a href="${esc(linkUrl(n.url || ""))}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="small muted">${esc(hostOf(n.url || ""))}</span>` : esc(n.title)}</h4>
+  return `<article class="note ${n.kind === "link" ? "is-link" : ""}"><div class="nt-top">${showFolder ? `<span class="tag ${n.course ? "" : hub.subjCls(n.subj)}">${esc(folderLabel(nKey(n)))}</span>` : ""}<span class="hl-tag">${esc(tagLabel(n))}</span><span class="small muted">${esc(fmtDate(isoDay(n.updatedAt || n.createdAt)))}</span></div>
+    <h4>${
+      n.kind === "file" ?
+        `${SVG(ICON.note)}<button type="button" class="linkbtn nt-file" data-file-open="${esc(n.id)}">${esc(n.title)}</button> <span class="small muted">${esc((n.fileName || "").split(".").pop().toUpperCase())} · ${esc(fmtSize(n.size || 0))}${fileBusy[n.id] ? " · " + esc(fileBusy[n.id]) : ""}</span>`
+      : n.kind === "link" ? `${SVG(ICON.link)}<a href="${esc(linkUrl(n.url || ""))}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="small muted">${esc(hostOf(n.url || ""))}</span>` : esc(n.title)}</h4>
     ${n.body ? `<div class="nt-body ${open || !long ? "" : "clip"}">${esc(n.body)}</div>${long ? `<button type="button" class="btn sm ghost" data-note-open="${esc(n.id)}">${open ? "Show less" : "Read more"}</button>` : ""}` : ""}
-    <div class="nt-act"><button type="button" class="btn sm ghost" data-note-edit="${esc(n.id)}">Edit</button><button type="button" class="btn sm ghost danger" data-note-del="${esc(n.id)}">${S.noteDel === n.id ? "Tap again to delete" : "Delete"}</button></div></article>`;
+    <div class="nt-act">${n.kind === "file" ? `<button type="button" class="btn sm" data-file-open="${esc(n.id)}">Open</button><button type="button" class="btn sm ghost" data-file-save="${esc(n.id)}">Download</button>` : ""}<button type="button" class="btn sm ghost" data-note-edit="${esc(n.id)}">Edit</button><button type="button" class="btn sm ghost danger" data-note-del="${esc(n.id)}">${S.noteDel === n.id ? "Tap again to delete" : "Delete"}</button></div></article>`;
 }
 function renderNotes() {
   const box = $("#st-notes");
@@ -352,12 +358,15 @@ function renderNotes() {
   }
   const k = S.noteSubj,
     all = byK(k).sort((a, b) => (b.updatedAt || b.createdAt || "").localeCompare(a.updatedAt || a.createdAt || ""));
-  const tags = NOTE_TAGS.filter(([v]) => all.some((n) => (n.tag || "other") === v));
+  const TAGS = tagsFor(k),
+    tags = [...TAGS, ...NOTE_TAGS.filter(([v]) => !TAGS.some((t) => t[0] === v))].filter(([v]) => all.some((n) => (n.tag || "other") === v));
+  if (!TAGS.some((t) => t[0] === S.noteTag)) S.noteTag = TAGS[0][0];
   if (S.noteTagF && !tags.some((t) => t[0] === S.noteTagF)) S.noteTagF = "";
   const list = S.noteTagF ? all.filter((n) => (n.tag || "other") === S.noteTagF) : all;
   const ed = S.noteEdit && S.snotes.find((n) => n.id === S.noteEdit);
   const kind = ed ? ed.kind : S.noteKind,
     tag = ed ? ed.tag : S.noteTag;
+  const canFile = !!hub.db;
   const asgFor = k.startsWith("s:")
     ? S.asg.filter((a) => a.subj === k.slice(2) && (a.notes || asgLinks(a).length))
     : [];
@@ -373,8 +382,10 @@ function renderNotes() {
     <form id="note-form" class="st-form" autocomplete="off">
       <div class="row"><div class="seg">${[
         ["note", "Note"],
-        ["link", "Link / file"],
+        ["link", "Link"],
+        ...(canFile ? [["file", "Upload PDF / file"]] : []),
       ]
+        .filter(([v]) => !ed || v === kind)
         .map(([v, l]) => `<button type="button" data-note-kind="${v}" aria-pressed="${kind === v}">${l}</button>`)
         .join("")}</div>
         ${
@@ -389,10 +400,16 @@ function renderNotes() {
             : `<span class="small muted">Saving to <b>${esc(folderLabel(k))}</b></span>`
         }</div>
       <input id="nt-title" class="inp" placeholder="${kind === "link" ? "Name, e.g. Week 5 slides, Lab sheet 3" : "Title, e.g. Week 5: Decision trees"}" value="${esc(ed ? ed.title : "")}" required>
+      ${
+        kind === "file" ?
+          ed ? `<p class="small muted" style="margin:0">File: <b>${esc(ed.fileName || "")}</b> (${esc(fmtSize(ed.size || 0))}). To change it, upload the new version as its own item, so your annotated copy is never replaced.</p>`
+          : `<label class="nt-drop"><input id="nt-file" type="file" accept=".pdf,application/pdf,image/*,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.ipynb,.zip"><span>Choose a PDF or file · up to ${MAX_MB} MB</span></label><p class="small" id="nt-fprog" style="margin:0"></p>`
+        : ""
+      }
       ${kind === "link" ? `<input id="nt-url" class="inp" inputmode="url" placeholder="Paste the link (Google Drive, OneDrive, Canva, YouTube, LMS…)" value="${esc(ed ? ed.url || "" : "")}">` : ""}
       <textarea id="nt-body" class="inp" rows="${kind === "link" ? 2 : 6}" placeholder="${kind === "link" ? "What's in it? (optional)" : "Your notes: key points, definitions, examples, questions to ask…"}">${esc(ed ? ed.body || "" : "")}</textarea>
-      <div class="qa-chips cwrap">${NOTE_TAGS.map(([v, l]) => `<button type="button" class="qc" data-note-tag="${v}" aria-pressed="${tag === v}">${l}</button>`).join("")}</div>
-      <div class="row"><button class="btn sm primary" type="submit">${ed ? "Save changes" : kind === "link" ? "Save link" : "Save note"}</button>${ed ? `<button class="btn sm" type="button" data-note-cancel>Cancel</button>` : ""}</div>
+      <div class="qa-chips cwrap">${tagsFor(ed ? nKey(ed) : k).map(([v, l]) => `<button type="button" class="qc" data-note-tag="${v}" aria-pressed="${tag === v}">${l}</button>`).join("")}</div>
+      <div class="row"><button class="btn sm primary" type="submit">${ed ? "Save changes" : kind === "link" ? "Save link" : kind === "file" ? "Upload" : "Save note"}</button>${ed ? `<button class="btn sm" type="button" data-note-cancel>Cancel</button>` : ""}</div>
     </form>
     ${
       list.length
@@ -400,7 +417,7 @@ function renderNotes() {
             .filter((g) => g[1].length)
             .map(
               ([v, ns]) =>
-                `<div class="ng-h small"><b>${esc((NOTE_TAGS.find((t) => t[0] === v) || ["", "Other"])[1])}</b> <span class="muted">${ns.length}</span></div><div class="notes">${ns.map((n) => noteCard(n, false)).join("")}</div>`,
+                `<div class="ng-h small"><b>${esc((tags.find((t) => t[0] === v) || ["", "Other"])[1])}</b> <span class="muted">${ns.length}</span></div><div class="notes">${ns.map((n) => noteCard(n, false)).join("")}</div>`,
             )
             .join("")
         : `<p class="empty" style="margin:0">Nothing in this folder yet. Add your first note or link above.</p>`
@@ -611,7 +628,9 @@ document.addEventListener("click", (e) => {
       S.noteDel = d.noteDel;
       renderNotes();
     } else {
+      const gone = S.snotes.find((x) => x.id === d.noteDel);
       del("snotes", d.noteDel);
+      if (gone && gone.kind === "file" && gone.fileId) deleteFile(gone.fileId).catch(console.error);
       S.noteDel = null;
       toast("Deleted");
     }
@@ -690,6 +709,44 @@ document.addEventListener("submit", (e) => {
   const ed = S.noteEdit && S.snotes.find((n) => n.id === S.noteEdit),
     kind = ed ? ed.kind : S.noteKind;
   const url = $("#nt-url") ? $("#nt-url").value.trim() : "";
+  const okTags = tagsFor(fk),
+    tag0 = ed ? ed.tag || S.noteTag : S.noteTag,
+    tag = okTags.some((t) => t[0] === tag0) || (ed && ed.tag) ? tag0 : okTags[0][0];
+  if (kind === "file" && !ed) {
+    const f = $("#nt-file") && $("#nt-file").files[0],
+      prog = $("#nt-fprog"),
+      btn = e.target.querySelector("[type=submit]");
+    if (!f) {
+      toast("Choose a file first");
+      return;
+    }
+    btn.disabled = true;
+    uploadFile(f, (i, n) => prog && (prog.textContent = n > 1 ? `Uploading… ${Math.round((i / n) * 100)}%` : "Uploading…"))
+      .then((fileId) => {
+        put("snotes", newId(), {
+          ...(fk.startsWith("c:") ? { course: fk.slice(2), subj: "" } : { subj: fk.slice(2), course: "" }),
+          kind: "file",
+          title: ti,
+          body: $("#nt-body") ? $("#nt-body").value : "",
+          url: "",
+          fileId,
+          fileName: f.name,
+          size: f.size,
+          mime: f.type || "",
+          tag,
+          createdAt: nowISO(),
+          updatedAt: nowISO(),
+        });
+        S.noteSubj = fk;
+        toast("Uploaded");
+      })
+      .catch((err) => {
+        btn.disabled = false;
+        if (prog) prog.textContent = err.message || "Upload failed. Check your connection and try again.";
+        prog?.classList.add("warn-t");
+      });
+    return;
+  }
   if (kind === "link" && !url) {
     toast("Paste the link first");
     $("#nt-url").focus();
@@ -701,7 +758,8 @@ document.addEventListener("submit", (e) => {
     title: ti,
     body: $("#nt-body").value,
     url,
-    tag: ed ? ed.tag || S.noteTag : S.noteTag,
+    ...(ed && ed.kind === "file" ? { fileId: ed.fileId, fileName: ed.fileName, size: ed.size, mime: ed.mime || "" } : {}),
+    tag,
     createdAt: ed ? ed.createdAt : nowISO(),
     updatedAt: nowISO(),
   };
@@ -740,5 +798,59 @@ document.addEventListener("change", (e) => {
       );
     hub.renderStudy();
     toast(S.curSem ? `Current semester: ${S.curSem}` : "Semester name cleared");
+  }
+});
+
+// ---------- uploaded files: open in a new tab, or save to the device
+async function fileBlob(n) {
+  fileBusy[n.id] = "Loading…";
+  renderNotes();
+  try {
+    return await getFile(n.fileId, (i, t) => {
+      fileBusy[n.id] = `Loading… ${Math.round((i / t) * 100)}%`;
+      const el = document.querySelector(`[data-file-open="${n.id}"] + .small`);
+      if (el) el.textContent = el.textContent.replace(/ · Loading.*$/, "") + " · " + fileBusy[n.id];
+    });
+  } finally {
+    delete fileBusy[n.id];
+    renderNotes();
+  }
+}
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "nt-file" || !e.target.files[0]) return;
+  const f = e.target.files[0],
+    ti = $("#nt-title");
+  if (ti && !ti.value.trim()) ti.value = f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+  const p = $("#nt-fprog");
+  if (p) {
+    p.classList.toggle("warn-t", f.size > MAX_MB * 1048576);
+    p.textContent = f.size > MAX_MB * 1048576 ? `This file is ${fmtSize(f.size)}. The limit is ${MAX_MB} MB.` : `${f.name} · ${fmtSize(f.size)}`;
+  }
+});
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest && e.target.closest("[data-file-open],[data-file-save]");
+  if (!b) return;
+  const id = b.dataset.fileOpen || b.dataset.fileSave,
+    n = S.snotes.find((x) => x.id === id);
+  if (!n || !n.fileId) return;
+  const save = !!b.dataset.fileSave,
+    // open the tab straight away (browsers block tabs opened after a wait), then fill it in
+    w = save ? null : window.open("", "_blank");
+  try {
+    const blob = await fileBlob(n),
+      url = URL.createObjectURL(blob);
+    if (w) w.location.href = url;
+    else {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = n.fileName || n.title;
+      document.body.append(a);
+      a.click();
+      a.remove();
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (err) {
+    w?.close();
+    toast(err.message || "Couldn't open the file");
   }
 });
