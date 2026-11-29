@@ -204,7 +204,7 @@ function route() {
   renderNav();
   applyParts();
   hub.render();
-  if (changed || R.view === "task") window.scrollTo(0, 0);
+  if (changed || R.view === "task") window.scrollTo({ top: 0, behavior: "instant" });
 }
 buildNav();
 $("#settings-btn").addEventListener("click", () => {

@@ -102,13 +102,14 @@ function renderPlanCal() {
   if (!box) return;
   const items = S.todos.filter((t) => t.kind === "self" && t.date),
     tk = todayKey();
-  if (!items.length) {
-    box.innerHTML = `<p class="small muted" style="margin:0">No study sessions yet. Add the 16-week plan and every session appears here on its day.</p><div><button class="btn sm primary" type="button" data-sp="add" ${S.spBusy ? "disabled" : ""}>${S.spBusy ? "Adding…" : "Add study plan"}</button></div>`;
-    return;
-  }
+  // your own plan: any self-study item with a date shows on its day; add sessions right here
+  const shift = (k, n) => {
+    const [yy, mm] = k.split("-").map(Number);
+    return dkey(new Date(yy, mm - 1 + n, 1)).slice(0, 7);
+  };
   const dates = items.map((t) => t.date).sort(),
-    lo = dates[0].slice(0, 7),
-    hi = dates[dates.length - 1].slice(0, 7);
+    lo = [dates[0] ? dates[0].slice(0, 7) : "9999", shift(tk, -1)].sort()[0],
+    hi = [dates[dates.length - 1] ? dates[dates.length - 1].slice(0, 7) : "", shift(tk, 12)].sort()[1];
   if (!S.plM) S.plM = tk.slice(0, 7) < lo ? lo : tk.slice(0, 7) > hi ? hi : tk.slice(0, 7);
   if (!S.plSel)
     S.plSel = items.some((t) => t.date === tk)
@@ -116,7 +117,7 @@ function renderPlanCal() {
       : items
           .filter((t) => t.date >= tk)
           .map((t) => t.date)
-          .sort()[0] || dates[0];
+          .sort()[0] || tk;
   const [y, m] = S.plM.split("-").map(Number),
     first = new Date(y, m - 1, 1),
     n = new Date(y, m, 0).getDate(),
@@ -143,11 +144,22 @@ function renderPlanCal() {
     mins = sel.reduce((a, t) => a + (+t.mins || 0), 0);
   const prevOk = S.plM > lo,
     nextOk = S.plM < hi;
-  box.innerHTML = `<div class="pl-head"><button class="btn sm" type="button" data-plm="-1" ${prevOk ? "" : "disabled"} aria-label="Previous month">‹</button><h2>${esc(first.toLocaleString("en-GB", { month: "long", year: "numeric" }))}</h2><button class="btn sm" type="button" data-plm="1" ${nextOk ? "" : "disabled"} aria-label="Next month">›</button><button class="btn sm ghost" type="button" data-pltoday>Today</button></div>
+  box.innerHTML = `<div class="pl-head"><button class="btn sm" type="button" data-plm="-1" ${prevOk ? "" : "disabled"} aria-label="Previous month">‹</button><h2>${esc(first.toLocaleString("en-GB", { month: "long", year: "numeric" }))}</h2><button class="btn sm" type="button" data-plm="1" ${nextOk ? "" : "disabled"} aria-label="Next month">›</button><button class="btn sm ghost" type="button" data-pltoday>Today</button>${spTodos().length ? `<a class="btn sm ghost danger" href="#study-courses" style="margin-left:auto">Remove the old 16-week plan…</a>` : ""}</div>
     <div class="pl-grid">${g}</div>
     <div class="pl-detail"><div class="sechead" style="margin:0"><h3>${esc(fmtDate(S.plSel))}${S.plSel === tk ? " · Today" : ""}</h3><span class="meta">${sel.length ? fmtMins(mins) + " planned" : "Nothing planned"}</span></div>
-      ${sel.length ? `<ul class="rows">${sel.map((t) => `<li class="${t.done ? "done" : ""}"><input type="checkbox" data-todo="${esc(t.id)}" ${t.done ? "checked" : ""} aria-label="Done: ${esc(t.title)}"><span class="grow"><span>${t.cat ? catTag(t.cat) + " " : ""}${esc(t.title)}</span>${t.finMod ? `<div class="sub ok-t">Finishes this module</div>` : ""}</span><button class="x tl-ed" type="button" data-todoedit="${esc(t.id)}" aria-label="Edit">${SVG(ICON.edit)}</button></li>`).join("")}</ul>` : `<p class="small muted" style="margin:0">Rest day, or a holiday.</p>`}</div>`;
+      ${sel.length ? `<ul class="rows">${sel.map((t) => `<li class="${t.done ? "done" : ""}"><input type="checkbox" data-todo="${esc(t.id)}" ${t.done ? "checked" : ""} aria-label="Done: ${esc(t.title)}"><span class="grow"><span>${t.cat ? catTag(t.cat) + " " : ""}${esc(t.title)}</span>${t.finMod ? `<div class="sub ok-t">Finishes this module</div>` : ""}</span><button class="x tl-ed" type="button" data-todoedit="${esc(t.id)}" aria-label="Edit">${SVG(ICON.edit)}</button></li>`).join("")}</ul>` : `<p class="small muted" style="margin:0">${items.length ? "Nothing planned for this day." : "Your plan is empty. Pick a day and add what you'll study."}</p>`}
+      <form class="pl-add" data-pladd autocomplete="off"><input class="inp" name="t" placeholder="+ Add a study session for ${esc(fmtDate(S.plSel))}" aria-label="Add a study session" enterkeyhint="done"><select class="inp" name="c" aria-label="Course"><option value="">No course</option>${S.courses.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("")}</select><input class="inp" name="m" type="number" min="5" step="5" placeholder="min" aria-label="Minutes"><button class="btn sm primary" type="submit">Add</button></form></div>`;
 }
+document.addEventListener("submit", (e) => {
+  const f = e.target.closest && e.target.closest("[data-pladd]");
+  if (!f) return;
+  e.preventDefault();
+  const title = f.t.value.trim();
+  if (!title) return f.t.focus();
+  put("todos", newId(), { title, date: S.plSel, done: false, doneAt: "", createdAt: nowISO(), kind: "self", cat: "", course: f.c.value || "", ...(+f.m.value ? { mins: +f.m.value } : {}) });
+  toast(`Added to ${fmtDate(S.plSel)}`);
+  setTimeout(() => document.querySelector("#st-plan [data-pladd] input[name=t]")?.focus(), 50);
+});
 document.addEventListener("click", (e) => {
   const t = e.target.closest && e.target.closest("[data-plm],[data-pltoday],[data-plday]");
   if (!t) return;
@@ -336,39 +348,57 @@ function spTicked(t, on) {
     }
   }
 }
+// the 16-week plan has been taken down: this box only shows while any of it is still saved, to remove it all
+const pl = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const spCourses = () => S.courses.filter((c) => String(c.id).startsWith("sp-"));
+const spTime = () => {
+  const ids = new Set(spTodos().map((t) => "sp-" + t.id));
+  return S.time.filter((x) => ids.has(x.id));
+};
+async function removeWholePlan() {
+  const todos = spTodos(),
+    courses = spCourses(),
+    time = spTime();
+  S.spBusy = true;
+  renderStudyPlanBox();
+  try {
+    if (todos.length) await hub.batchColl("todos", todos.map((t) => ["delete", t.id]));
+    if (courses.length) await hub.batchColl("courses", courses.map((c) => ["delete", c.id]));
+    if (time.length) await hub.batchColl("time", time.map((x) => ["delete", x.id]));
+    toast(`Study plan removed: ${pl(todos.length, "session")}${courses.length ? `, ${pl(courses.length, "course")}` : ""}${time.length ? `, ${pl(time.length, "time log")}` : ""}`);
+  } catch (e) {
+    console.error(e);
+    toast("Couldn't remove everything. Check your connection and try again.");
+  }
+  S.spBusy = false;
+  S.spAsk = null;
+  renderStudyPlanBox();
+}
 function renderStudyPlanBox() {
   const box = $("#sp-box");
   if (!box) return;
   const all = spTodos(),
-    dn = all.filter((t) => t.done),
-    tk = todayKey(),
-    behind = all.filter((t) => !t.done && t.date < tk).length,
-    total = spTotal();
-  if (!all.length) {
-    box.innerHTML = `<div class="sp-txt"><b>16-week study plan</b><span class="small muted">Adds SQL, Excel, Python, pandas, DSA, ML and CS knowledge as courses, plus a self-study to-do for each day from 9 Nov to 26 Feb (${total} sessions). Each day's session shows on Today and in the calendar.</span></div><span class="sp-act"><button class="btn sm primary" type="button" data-sp="add" ${S.spBusy ? "disabled" : ""}>${S.spBusy ? "Adding…" : "Add study plan"}</button></span>`;
-    return;
-  }
-  const outdated = all.some((t) => (t.planV || 1) !== (STUDY_PLAN.v || 1) && !t.done);
-  const next = all.filter((t) => !t.done).sort((a, b) => a.date.localeCompare(b.date))[0];
-  box.innerHTML = `<div class="sp-txt"><b>16-week study plan</b><span class="small muted">${dn.length} of ${all.length} sessions done · ${behind ? `<span class="warn-t">${behind} overdue</span>` : `<span class="ok-t">on track</span>`}${next ? ` · next: ${esc(fmtDate(next.date))}` : ""}</span><span class="bar"><i style="width:${Math.round((dn.length / all.length) * 100)}%"></i></span></div>
-    <span class="sp-act"><a class="btn sm" href="#study-plan">Open calendar</a>${
-      S.spAsk === "rm"
-        ? `<span class="small">Remove ${all.length - dn.length} unfinished sessions?</span><button class="btn sm solid-danger" type="button" data-sp="rm-yes" ${S.spBusy ? "disabled" : ""}>Remove</button><button class="btn sm" type="button" data-sp="cancel">Cancel</button>`
-        : `${outdated ? `<button class="btn sm primary" type="button" data-sp="add" ${S.spBusy ? "disabled" : ""}>${S.spBusy ? "Updating…" : "Update plan"}</button>` : all.filter((t) => (t.planV || 1) === (STUDY_PLAN.v || 1)).length < total && !all.some((t) => t.done) ? `<button class="btn sm" type="button" data-sp="add" ${S.spBusy ? "disabled" : ""}>Add missing sessions</button>` : ""}<button class="btn sm ghost danger" type="button" data-sp="rm">Remove plan</button>`
-    }</span>`;
+    cs = spCourses();
+  box.hidden = !all.length && !cs.length;
+  if (box.hidden) return (box.innerHTML = "");
+  const dn = all.filter((t) => t.done).length;
+  box.innerHTML = `<div class="sp-txt"><b>16-week study plan</b><span class="small muted">${dn} of ${pl(all.length, "session")} done${cs.length ? ` · courses: ${esc(cs.map((c) => c.name).join(", "))}` : ""}. Removing it takes these sessions and courses off Today, the study plan and Courses.</span></div><span class="sp-act"><a class="btn sm" href="#study-plan">Open study plan</a>${
+    S.spAsk === "rm"
+      ? `<span class="small">Remove all of it? This can't be undone.</span><button class="btn sm solid-danger" type="button" data-sp="rm-yes" ${S.spBusy ? "disabled" : ""}>${S.spBusy ? "Removing…" : "Remove"}</button><button class="btn sm" type="button" data-sp="cancel">Cancel</button>`
+      : `<button class="btn sm danger" type="button" data-sp="rm">Remove this plan</button>`
+  }</span>`;
 }
 document.addEventListener("click", (e) => {
   const b = e.target.closest && e.target.closest("[data-sp]");
   if (!b) return;
   const a = b.dataset.sp;
-  if (a === "add") importStudyPlan();
-  else if (a === "rm") {
+  if (a === "rm") {
     S.spAsk = "rm";
     renderStudyPlanBox();
   } else if (a === "cancel") {
     S.spAsk = null;
     renderStudyPlanBox();
-  } else if (a === "rm-yes") removeStudyPlan();
+  } else if (a === "rm-yes") removeWholePlan();
 });
 function renderCourses() {
   renderStudyPlanBox();

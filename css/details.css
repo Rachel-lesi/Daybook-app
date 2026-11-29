@@ -1444,3 +1444,7 @@ li.pop .vst-t,li.pop .grow{background:linear-gradient(currentColor,currentColor)
 .pv.bento>.b-steps{align-self:stretch}
 .b-refl .dsec{border:0;padding:0;background:none;margin:0}
 .b-refl .dsec-h{display:none}
+.pl-add{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pl-add input[name=t]{flex:1 1 220px;min-width:0}
+.pl-add select{flex:0 1 170px;min-width:0}
+.pl-add input[name=m]{width:74px;flex:none}
