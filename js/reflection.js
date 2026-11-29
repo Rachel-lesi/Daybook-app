@@ -112,7 +112,38 @@ function autoList(area, k) {
   return L;
 }
 const rich = (o, f) => o[f + "Html"] || fromPlain(o[f] || "");
+// "What I did" starts filled in from the day's ticked steps and logged updates
+function didFrom(area, k) {
+  let L = [];
+  if (area === "work")
+    L = workLogFor(k)
+      .map(({ t, entries }) => {
+        const bits = entries
+          .map((e) => {
+            const n = e.note || "";
+            if (/^(Status|Progress)\b|^Task added/.test(n)) return "";
+            if (n.startsWith("Step done: ")) return n.slice(11);
+            if (n.startsWith("Bottleneck solved: ")) return "solved " + n.slice(19);
+            if (n.startsWith("Bottleneck: ")) return "stuck on " + n.slice(12);
+            return n;
+          })
+          .filter(Boolean);
+        return bits.length ? `<b>${esc(t.title)}</b>: ${esc([...new Set(bits)].join("; "))}` : "";
+      })
+      .filter(Boolean);
+  else if (area === "study" || area === "self") L = autoList(area, k);
+  return L.length ? `<ul>${L.map((x) => `<li>${x}</li>`).join("")}</ul>` : "";
+}
+let prefilled = "";
+const prefSeen = new Set();
 function drawEditor() {
+  if (rDraft && !prefSeen.has(rDate + rArea) && (prefSeen.add(rDate + rArea), true) && !(rDraft[rArea] || {}).did && !(rDraft[rArea] || {}).didHtml) {
+    const h = didFrom(rArea, rDate);
+    if (h) {
+      rDraft[rArea] = { ...(rDraft[rArea] || {}), didHtml: h, did: toPlain(h) };
+      prefilled = rDate + rArea;
+    }
+  }
   const a = rDraft[rArea] || {},
     auto = autoList(rArea, rDate),
     dayName = rDate === todayKey() ? "Today" : DAYS[keyDow(rDate)] + ", " + fmtDate(rDate).replace(/^\w+, /, "");
@@ -141,7 +172,7 @@ function drawEditor() {
     <div class="rd-top"><div class="seg sm rd-areas">${R_AREAS.map(([k, l]) => `<button type="button" data-rdarea="${k}" aria-pressed="${rArea === k}">${l}${areaHas(rDraft[k]) ? '<i class="r-dot"></i>' : ""}</button>`).join("")}</div><button type="button" class="iconbtn" data-rdclose aria-label="Close">✕</button></div>
     <div class="rd-head"><div><h3>${esc(areaLabel(rArea))} reflection</h3><span class="muted small">${esc(dayName)}</span></div><input type="date" id="rd-date" value="${rDate}" aria-label="Date"></div>
     ${auto.length ? `<details class="rd-auto"><summary>From your day · ${auto.length}</summary><ul>${auto.map((x) => `<li>${x}</li>`).join("")}</ul></details>` : ""}
-    <div class="rd-fields">${R_F.map((f) => `<div class="f"><span class="flab">${F_LBL[f]}</span>${rteHTML("rd-" + f, rich(a, f), R_PH[rArea][f], "short")}</div>`).join("")}</div>
+    <div class="rd-fields">${R_F.map((f) => `<div class="f"><span class="flab">${F_LBL[f]}${f === "did" && prefilled === rDate + rArea ? ' <span class="muted rd-pre">· filled in from your day, change anything</span>' : ""}</span>${rteHTML("rd-" + f, rich(a, f), R_PH[rArea][f], "short")}</div>`).join("")}</div>
     ${tasksHtml}
     ${rArea === "life" ? `<div class="f"><span class="flab">Energy today <span class="muted">(1 low – 5 great)</span></span><div class="mood rd-mood">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-rdmood="${n}" aria-pressed="${rMood === n}">${n}</button>`).join("")}</div></div>` : ""}
     <div class="rd-foot"><span class="autosave" id="rd-saved">${S.refl[rDate] && S.refl[rDate].updatedAt ? "Saved " + fmtTime(S.refl[rDate].updatedAt) : "Saves as you type"}</span>${areaHas(a) ? `<button type="button" class="linkbtn small danger" data-rdclear>${clearAsk ? "Tap again to clear" : "Clear this " + esc(areaLabel(rArea).toLowerCase()) + " reflection"}</button>` : ""}<button type="button" class="btn primary" data-rdclose>Done</button></div>
@@ -207,6 +238,8 @@ function redraw() {
 // open the editor: openRefl(date, area, taskId)
 function openRefl(date, area, taskId) {
   if (dlg.open) saveRefl();
+  prefSeen.clear();
+  prefilled = "";
   load(date || todayKey());
   rArea = area || R_AREAS.find(([k]) => areaHas(rDraft[k]))?.[0] || "work";
   openParts = new Set();

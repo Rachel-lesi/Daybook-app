@@ -527,6 +527,8 @@ function renderToday() {
             .join("")}</ul>`
         : "");
   }
+  renderPins(isToday, nowHM);
+  renderSteps();
   const focus = sortTasks(S.tasks.filter((t) => t.status !== "done")).slice(0, 3);
   $("#focus").innerHTML = focus.length
     ? focus.map(taskCard).join("")
@@ -582,6 +584,87 @@ function celebrate(x, y) {
   setTimeout(() => box.remove(), 1100);
 }
 Object.defineProperties(hub, { celebrate: { get: () => celebrate, enumerable: true } });
+
+// ---------- things Today shows by itself
+const dayDiff = (a, b) => Math.round((new Date(b + "T12:00") - new Date(a + "T12:00")) / 864e5);
+const reflHas = (r) => !!r && ["did", "learned", "mistakes", "improve"].some((f) => (r[f] || "").trim());
+// the evening nudge: at your planning / review time in the routine, or 9pm
+function reflTime() {
+  const r = routineFor(todayKey()).find((x) => /plan|reflect|review|journal|wind.?down/i.test(x.label || ""));
+  return (r && r.time) || "21:00";
+}
+const LS = (k, v) => {
+  try {
+    return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v);
+  } catch {
+    return null;
+  }
+};
+function renderPins(isToday, nowHM) {
+  const box = $("#today-pins");
+  if (!box) return;
+  const tk = todayKey(),
+    due = S.tasks
+      .filter((t) => t.status !== "done" && t.due && dayDiff(tk, t.due) <= 2)
+      .sort((a, b) => a.due.localeCompare(b.due) || (URG_RANK[a.urgency] ?? 9) - (URG_RANK[b.urgency] ?? 9));
+  const left = (n) => (n < 0 ? `${-n} day${n === -1 ? "" : "s"} overdue` : n === 0 ? "Due today" : n === 1 ? "Due tomorrow" : `${n} days left`);
+  const pins = due.map((t) => {
+    const n = dayDiff(tk, t.due),
+      subs = t.subtasks || [];
+    return `<a class="pin ${n < 0 ? "over" : n === 0 ? "today" : ""}" href="#task/${esc(t.id)}"><span class="pin-d">${esc(left(n))}</span><span class="pin-t">${esc(t.title)}</span><span class="pin-m">${subs.length ? `${subs.filter((s) => s.done).length}/${subs.length} steps` : `${+t.progress || 0}%`}${t.status === "blocked" ? " · Blocked" : ""}</span></a>`;
+  });
+  let nudge = "";
+  if (isToday && S.ready && nowHM >= reflTime() && !reflHas(S.refl[tk]) && LS("daybook-reflskip") !== tk) {
+    nudge = `<div class="pin-refl"><span>🌙 Time for today's reflection. It starts filled in from your day.</span><button type="button" class="btn sm primary" data-reflnow>Write it</button><button type="button" class="btn sm" data-reflskip>Not tonight</button></div>`;
+    if (LS("daybook-reflnote") !== tk && document.hidden && "Notification" in window && Notification.permission === "granted" && navigator.serviceWorker) {
+      LS("daybook-reflnote", tk);
+      navigator.serviceWorker.ready.then((r) => r.showNotification("Daybook", { body: "Time for today's reflection. It's already filled in from your day.", tag: "refl-" + tk, data: { url: "./#today" } })).catch(() => {});
+    }
+  }
+  box.innerHTML = (pins.length ? `<div class="pins"><span class="pins-h">Due soon</span>${pins.join("")}</div>` : "") + nudge;
+  box.hidden = !pins.length && !nudge;
+}
+// the next steps of every task you're working on, tickable right here
+function renderSteps() {
+  const box = $("#today-steps");
+  if (!box) return;
+  const tk = todayKey(),
+    L = sortTasks(S.tasks.filter((t) => ["doing", "blocked"].includes(t.status) && (t.subtasks || []).length))
+      .map((t) => {
+        const subs = t.subtasks,
+          open = subs.filter((s) => !s.done).slice(0, 3),
+          doneToday = subs.filter((s) => s.done && isoDay(s.doneAt) === tk);
+        return { t, rows: subs.filter((s) => open.includes(s) || doneToday.includes(s)), more: subs.filter((s) => !s.done).length - open.length };
+      })
+      .filter((x) => x.rows.length)
+      .slice(0, 5);
+  box.innerHTML = L.length
+    ? `<div class="panel tsteps"><div class="tsteps-h">Steps for today</div>${L.map(
+        ({ t, rows, more }) =>
+          `<div class="tst-g"><a class="tst-t" href="#task/${esc(t.id)}">${esc(t.title)}${t.status === "blocked" ? ' <span class="pill bad">Blocked</span>' : ""}</a><ul class="rows">${rows
+            .map((s) => `<li class="${s.done ? "done" : ""}"><input type="checkbox" data-tstep="${esc(t.id)}|${esc(s.id)}" ${s.done ? "checked" : ""} aria-label="Done: ${esc(s.text)}"><span class="grow">${esc(s.text)}</span></li>`)
+            .join("")}</ul>${more > 0 ? `<a class="small muted tst-more" href="#task/${esc(t.id)}">+${more} more</a>` : ""}</div>`,
+      ).join("")}</div>`
+    : "";
+}
+document.addEventListener("change", (e) => {
+  const v = e.target.dataset && e.target.dataset.tstep;
+  if (!v) return;
+  const [id, sid] = v.split("|"),
+    box = e.target.getBoundingClientRect(),
+    all = hub.tickStep(id, sid, e.target.checked);
+  if (all) celebrate(box.left + box.width / 2, box.top);
+  renderToday();
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest && e.target.closest("[data-reflnow],[data-reflskip]");
+  if (!b) return;
+  const tk = todayKey();
+  if (b.dataset.reflskip !== undefined) {
+    LS("daybook-reflskip", tk);
+    renderToday();
+  } else hub.openRefl(tk, S.tasks.some((t) => (t.log || []).some((l) => isoDay(l.at) === tk)) ? "work" : "life");
+});
 // any checkbox that gets ticked gives a small "pop", even after the list is redrawn
 document.addEventListener("change", (e) => {
   const c = e.target;

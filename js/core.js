@@ -142,14 +142,14 @@ function write(path, fn) {
   });
   return queues[path];
 }
-function toast(msg, undo) {
+function toast(msg, undo, label = "Undo") {
   const t = $("#toast");
   t.textContent = msg;
   if (undo) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "t-undo";
-    b.textContent = "Undo";
+    b.textContent = label;
     b.onclick = () => {
       t.hidden = true;
       undo();
@@ -158,7 +158,7 @@ function toast(msg, undo) {
   }
   t.hidden = false;
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => (t.hidden = true), undo ? 5000 : 2200);
+  toast._t = setTimeout(() => (t.hidden = true), undo ? (label === "Undo" ? 5000 : 9000) : 2200);
 }
 
 document.addEventListener("click", (e) => {

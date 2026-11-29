@@ -79,7 +79,7 @@ function ensurePages() {
   t.days.sort((a, b) => a.day.localeCompare(b.day));
 }
 // start a day page; a new latest day takes over the steps still unticked from earlier days
-function addPage(t, d) {
+function addPage(t, d, quiet) {
   if (t.days.some((p) => p.day === d)) return;
   const newest = t.days.every((p) => p.day < d);
   t.days.push({ id: newSubId(), day: d, overviewHtml: "", html: "" });
@@ -90,7 +90,65 @@ function addPage(t, d) {
     s.from ||= s.day; // remembers the day it was first planned
     s.day = d;
   });
-  if (moved.length) toast(`Moved ${moved.length} unfinished step${moved.length === 1 ? "" : "s"} to ${d === todayKey() ? "today" : fmtDate(d)}`);
+  if (moved.length && !quiet) toast(`Moved ${moved.length} unfinished step${moved.length === 1 ? "" : "s"} to ${d === todayKey() ? "today" : fmtDate(d)}`);
+}
+// status follows what you do: a ticked step starts the task, an open bottleneck blocks it,
+// solving the last one unblocks it. Returns true when every step has just been ticked.
+function autoStatus(t, old) {
+  if (t.status === "done") return false;
+  const openNow = (t.bottlenecks || []).filter((x) => x.issue && !x.solved).length,
+    openBefore = bnList(old || {}).filter((x) => x.issue && !x.solved).length,
+    subs = t.subtasks || [],
+    oldSubs = (old && old.subtasks) || [];
+  if (openNow > openBefore) t.status = "blocked";
+  else if (!openNow && t.status === "blocked" && openBefore) t.status = "doing";
+  else if (t.status === "todo" && subs.some((x) => x.done)) t.status = "doing";
+  return subs.length > 0 && subs.every((x) => x.done) && !(oldSubs.length === subs.length && oldSubs.every((x) => x.done));
+}
+let askDone = ""; // task id that just had its last step ticked
+function markDone(id) {
+  const t0 = S.tasks.find((x) => x.id === id);
+  if (!t0 || t0.status === "done") return;
+  const t = { ...t0, log: [...(t0.log || [])], status: "done", progress: 100, doneAt: nowISO(), updatedAt: nowISO() };
+  t.log.push({ at: nowISO(), note: `Status: ${STATUS_LABEL[t0.status] || "—"} → ${STATUS_LABEL.done}` });
+  put("tasks", t.id, strip(t));
+  S.tasks[S.tasks.indexOf(t0)] = t;
+  if (editing && editing.id === id) {
+    Object.assign(editing, { status: "done", progress: 100, doneAt: t.doneAt, log: [...t.log] });
+    if (mode === "view" && location.hash.startsWith("#task/")) {
+      drawTask();
+      afterDraw();
+    }
+  }
+  askDone = "";
+  hub.celebrate(innerWidth / 2, innerHeight / 3);
+  toast(`“${t.title}” is done 🎉`);
+}
+// tick a step from outside the task page (Today's "Steps for today")
+function tickStep(id, sid, on) {
+  const t0 = S.tasks.find((x) => x.id === id);
+  if (!t0) return;
+  const t = JSON.parse(JSON.stringify(t0));
+  t.log ||= [];
+  t.subtasks ||= [];
+  t.bottlenecks = bnList(t0).map((x) => ({ ...x }));
+  t.days = pageList(t0);
+  const s = t.subtasks.find((x) => x.id === sid);
+  if (!s || !!s.done === on) return;
+  if (on && t.status !== "done") addPage(t, todayKey(), true); // working on it today starts today's page
+  s.done = on;
+  s.doneAt = on ? nowISO() : "";
+  if (on) t.log.push({ at: s.doneAt, note: `Step done: ${s.text}` });
+  t.progress = Math.round((t.subtasks.filter((x) => x.done).length / t.subtasks.length) * 100);
+  const before = t0.status,
+    all = autoStatus(t, t0);
+  if (before !== t.status) t.log.push({ at: nowISO(), note: `Status: ${STATUS_LABEL[before] || "—"} → ${STATUS_LABEL[t.status]}` });
+  if ((+t0.progress || 0) !== t.progress) t.log.push({ at: nowISO(), note: `Progress ${+t0.progress || 0}% → ${t.progress}%` });
+  t.updatedAt = nowISO();
+  put("tasks", t.id, strip(t));
+  S.tasks[S.tasks.indexOf(t0)] = t;
+  if (all) toast(`All steps done for “${t.title}”. Mark the task done?`, () => markDone(t.id), "Mark done");
+  return all;
 }
 // plain fields that cards, reports and search read
 function bnSummary(t) {
@@ -137,7 +195,8 @@ const TL_GROUPS = [
 const TL_SHOW = 6;
 let tlOpen = {};
 // "day": only the selected day; "all": the whole task. "type": grouped by kind; "date": a diary by day.
-const bnOpen = new Set(), // bottlenecks opened for editing
+const pvOpen = new Set(), // which "More" rows are open on the preview
+  bnOpen = new Set(), // bottlenecks opened for editing
   stOpen = new Set(), // steps opened for editing
   vstOpen = new Set(); // steps showing their details on the summary
 let tlScope = "day",
@@ -314,6 +373,13 @@ function loadTask(id, opts = {}) {
     days: pageList(t),
   };
   ensurePages();
+  // opening a task you're still working on starts today's page (unfinished steps move along)
+  let moved = 0;
+  if (!isNew && editing.status !== "done" && !editing.days.some((p) => p.day === todayKey())) {
+    const open0 = editing.subtasks.filter((s) => !s.done && s.day === todayKey()).length;
+    addPage(editing, todayKey(), true);
+    moved = editing.subtasks.filter((s) => !s.done && s.day === todayKey()).length - open0;
+  }
   daySel = opts.day && editing.days.some((p) => p.day === opts.day) ? opts.day : editing.days.some((p) => p.day === todayKey()) ? todayKey() : editing.days.at(-1).day;
   confirmDel = pageDelAsk = false;
   bnOpen.clear();
@@ -328,6 +394,10 @@ function loadTask(id, opts = {}) {
   if (!opts.keepScroll) window.scrollTo(0, 0);
   afterDraw();
   if (isNew) $("#t-title")?.focus();
+  if (moved && mode === "view") {
+    saveTask("stay");
+    toast(`Today's page started · ${moved} unfinished step${moved === 1 ? "" : "s"} moved here`);
+  }
 }
 function afterDraw() {
   growAll();
@@ -347,6 +417,33 @@ $("#tf").addEventListener(
   (e) => {
     const g = e.target.dataset && e.target.dataset.tlg;
     if (g) tlOpen[g] = e.target.open;
+    const pv = e.target.dataset && e.target.dataset.pv;
+    if (pv) e.target.open ? pvOpen.add(pv) : pvOpen.delete(pv);
+  },
+  true,
+);
+// pasting just a link (or a few) into Details & findings files it as a link chip instead of text
+$("#tf").addEventListener(
+  "paste",
+  (e) => {
+    if (!e.target.closest || !e.target.closest("#t-desc")) return;
+    const txt = (e.clipboardData.getData("text/plain") || "").trim(),
+      urls = txt.split(/\s+/).filter(Boolean);
+    if (!urls.length || !urls.every((u) => /^https?:\/\/\S+$/i.test(u))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    readTaskForm();
+    const pg = curPage(),
+      before = (pg.detDocs || []).length;
+    pg.detDocs = [...(pg.detDocs || []), ...urls.filter((u) => !(pg.detDocs || []).some((d) => d.url === u)).map((u) => ({ url: u, label: "" }))];
+    const n = pg.detDocs.length - before;
+    redrawKeep("t-desc");
+    if (n)
+      toast(`Added as ${n === 1 ? "a link chip" : n + " link chips"}`, () => {
+        readTaskForm();
+        curPage().detDocs.splice(before, n);
+        redrawKeep("t-desc");
+      });
   },
   true,
 );
@@ -411,6 +508,8 @@ $("#tf").addEventListener("pointercancel", endDrag);
 }
 Object.defineProperties(hub, {
   renderTaskPage: { get: () => renderTaskPage, enumerable: true },
+  tickStep: { get: () => tickStep, enumerable: true },
+  markDone: { get: () => markDone, enumerable: true },
 });
 function autoProgress() {
   const s = editing.subtasks;
@@ -557,7 +656,6 @@ function drawView() {
   const miss = [],
     none = pg.none || [],
     dl = pg.day === todayKey() ? "today" : fmtDate(pg.day);
-  if (t.status !== "done" && !t.days.some((p) => p.day === todayKey())) miss.push(["today:", "Today's page", ""]);
   if (!pg.overviewHtml) miss.push(["day:t-dover", "Focus of the day", ""]);
   if (!pg.html && !(pg.detDocs || []).length) miss.push(["day:t-desc", "Details & findings", ""]);
   if (!daySteps.length && !none.includes("steps")) miss.push(["day:t-subnew", "Steps", "steps"]);
@@ -587,47 +685,76 @@ function drawView() {
       ${parent ? `<button type="button" class="rel-row up" data-openrel="${esc(parent.id)}"><small>Continues from</small><b>${esc(parent.title)}</b><span class="st ${esc(parent.status)}">${esc(STATUS_LABEL[parent.status] || "")}</span></button>` : ""}
       ${kids.map((k) => `<button type="button" class="rel-row down" data-openrel="${esc(k.id)}"><small>Follow-up</small><b>${esc(k.title)}</b><span class="st ${esc(k.status)}">${esc(STATUS_LABEL[k.status] || "")}</span></button>`).join("")}
       <button type="button" class="btn sm ghost rel-add" id="t-follow" title="When this task leads to a new one, start a follow-up so they stay linked">+ Follow-up task</button></section>`;
-  return `<div class="tp-bar"><button type="button" class="tp-back" id="t-close">← Tasks</button><div class="tp-act"><button class="btn" type="button" data-goedit="log">Log update</button><button class="btn primary" type="button" data-goedit="task">${SVG(ICON.edit)}Edit task</button></div></div>
-  <div class="tp-grid">
-    <div class="tk-hero v" data-u="${esc(t.urgency || "medium")}">
+  // ----- preview: only what matters now, the rest folded under "More"
+  const openSteps = [...carrySteps, ...daySteps.filter(([s]) => !s.done)],
+    doneSteps = daySteps.filter(([s]) => s.done),
+    openBn = t.bottlenecks.map((x, i) => [x, i]).filter(([x]) => x.issue && !x.solved),
+    showN = pvOpen.has("allsteps") ? 99 : 5,
+    rows = tlRows(t, false),
+    prevDay = t.days[pi - 1],
+    nextDay = t.days[pi + 1],
+    dayWord = pg.day === todayKey() ? "Today" : fullDay(pg.day);
+  const hint = miss.length
+    ? `<button type="button" class="pv-hint" data-fill="${esc(miss[0][0])}"><span class="fill-dot"></span>${miss.length} empty ${pg.day === todayKey() ? "today" : "on this day"}: ${esc(miss.map((m) => m[1].replace(/^How you solved.*/, "a solved bottleneck's fix")).slice(0, 3).join(", "))}${miss.length > 3 ? "…" : ""} <span class="fill-go">›</span></button>`
+    : `<span class="pv-hint ok">✓ ${pg.day === todayKey() ? "Today" : "This day"} is all filled in</span>`;
+  const more = (key, label, count, body, tag) =>
+    `<details class="pv-more" data-pv="${key}" ${pvOpen.has(key) ? "open" : ""}><summary><span>${label}</span>${count !== "" && count !== undefined ? `<small>${count}</small>` : ""}${tag || ""}<span class="bn-chev">›</span></summary><div class="pv-body">${body}</div></details>`;
+  const otherDays = t.days
+    .filter((p) => p.day !== pg.day)
+    .slice()
+    .reverse()
+    .map((p) => {
+      const st = subs.filter((s) => s.day === p.day),
+        ob = t.bottlenecks.filter((x) => x.day === p.day && x.issue && !x.solved).length;
+      return `<button type="button" class="pv-day" data-day="${p.day}"><b>${esc(p.day === todayKey() ? "Today" : fmtDate(p.day))}</b><span class="muted small">${st.length ? `${st.filter((s) => s.done).length}/${st.length} steps` : "no steps"}${ob ? ` · ${ob} open bottleneck${ob > 1 ? "s" : ""}` : ""}</span><span class="fill-go">›</span></button>`;
+    })
+    .join("");
+  const detBody = (pg.html ? html(pg.html) : "") + docList(pg, "det") || `<p class="small muted" style="margin:0">Nothing yet. Write what you found once you're done.</p>`;
+  return `<div class="tp-bar"><button type="button" class="tp-back" id="t-close">← Tasks</button><div class="tp-act"><button class="btn" type="button" data-goedit="log">Log update</button><button class="btn primary" type="button" data-goedit="day">${SVG(ICON.edit)}Edit</button></div></div>
+  <div class="pv">
+    <header class="pv-head" data-u="${esc(t.urgency || "medium")}">
       ${parent ? `<button type="button" class="tk-crumb" data-openrel="${esc(parent.id)}">↰ Continues from <b>${esc(parent.title)}</b></button>` : ""}
       <h2 class="tk-h">${esc(t.title)}</h2>
-      <div class="tk-meta">
-        <div class="tk-due ${due.cls}">${SVG(ICON.calendar)}<span><small>Deadline</small><b>${esc(due.main)}</b>${due.sub ? `<small>${esc(due.sub)}</small>` : ""}</span></div>
-        <div class="tk-prog">${ring(prog)}<span><small>Progress</small><b>${prog}%</b>${subs.length ? `<small>${sd}/${subs.length} steps</small>` : ""}</span></div>
-        <div class="tk-sel st-${esc(t.status)}"><small>Status</small><b>${esc(STATUS_LABEL[t.status] || "")}</b></div>
-        <div class="tk-sel u-${esc(t.urgency)}"><small>Urgency</small><b>${esc((t.urgency || "")[0]?.toUpperCase() + (t.urgency || "").slice(1))}</b></div>
+      <div class="pv-meta">
+        <span class="pv-due ${due.cls}">${SVG(ICON.calendar)}${t.due ? `Due ${esc(due.main)}${due.sub ? ` · ${esc(due.sub)}` : ""}` : "No deadline"}</span>
+        <span class="pv-prog">${ring(prog)}<b>${prog}%</b></span>
+        <span class="pv-st st-${esc(t.status)}">${esc(STATUS_LABEL[t.status] || "")}</span>
       </div>
-      ${t.overviewHtml || t.overview ? `<div class="tk-goal-v"><span class="flab">Goal</span>${html(rich(t, "overview"))}</div>` : ""}
-    </div>
-    <div class="tp-left">
-      <div class="dnav"><span class="flab">Work days <span class="muted">· ${t.days.length}</span></span>${dayStrip(t, true)}</div>
-      ${fillBlock}
-      ${aboutBlock}
-      ${relBlock}
-    </div>
-    <div class="tp-main">
-      <article class="dpage v">
-        <header class="dpage-h"><div><span class="dpage-n">Day ${pi + 1} of ${t.days.length}</span><h4>${esc(fullDay(pg.day))}${pg.day === todayKey() ? ' <span class="today-pill">Today</span>' : ""}</h4></div>
-          <button type="button" class="btn sm" data-goedit="day">${SVG(ICON.edit)}Edit this day</button></header>
-        ${
-          carrySteps.length || carryBn.length ?
-            `<section class="carry"><div class="carry-h">${SVG(ICON.repeat)}Still open from earlier days</div>${carrySteps.length ? `<ol class="vsteps">${carrySteps.map((x) => vstep(x, true)).join("")}</ol>` : ""}${carryBn.map((x) => vbn(x, true)).join("")}</section>`
-          : ""
-        }
-        ${pg.overviewHtml ? sec("s-focus", "plan", "Focus of the day", "", html(pg.overviewHtml)) : ""}
-        ${sec("s-steps", "steps", "Steps", daySteps.length ? `<span class="mini-bar"><i style="width:${Math.round((daySteps.filter(([s]) => s.done).length / daySteps.length) * 100)}%"></i></span>${daySteps.filter(([s]) => s.done).length}/${daySteps.length}` : "", (daySteps.length ? stepList(daySteps) : "") + `<div class="v-add"><input id="t-vsubnew" placeholder="+ Add a step, press Enter" aria-label="Add a step" enterkeyhint="done"></div>`)}
-        ${dayBn.length ? sec("s-bn", "flame", "Bottlenecks", `${dayBn.filter(([x]) => !x.solved).length} open · ${dayBn.filter(([x]) => x.solved).length} solved`, dayBn.map(([x]) => vbn(x)).join("")) : ""}
-        ${dayLinks.length ? sec("s-links", "link", "Links & files", "", `<div class="schips">${dayLinks.map((l) => chip(l)).join("")}</div>`) : ""}
-        ${pg.html || (pg.detDocs || []).length ? sec("s-det", "note", "Details &amp; findings", "", (pg.html ? html(pg.html) : "") + docList(pg, "det")) : ""}
-        ${hub.taskReflBlock ? hub.taskReflBlock(t, pg.day) : ""}
-        ${filled ? "" : `<div class="dpage-empty"><p>Nothing written for this day yet.</p><button type="button" class="btn primary sm" data-goedit="day">Write this day</button></div>`}
-      </article>
-    </div>
-    <aside class="tp-right">
-      <section class="plg-wrap"><div class="plg-top"><span class="flab">Timeline</span><span class="small muted">newest first · tap a row for details</span></div>
-        <div class="plg-list">${drawLog(t, false)}</div></section>
-    </aside>
+      ${hint}
+      ${askDone === t.id && t.status !== "done" ? `<div class="pv-ask"><span>All steps are done. Mark this task done?</span><button type="button" class="btn sm primary" data-askdone="yes">Mark done</button><button type="button" class="btn sm" data-askdone="no">Not yet</button></div>` : ""}
+    </header>
+
+    <section class="pv-today">
+      <div class="pv-dayh"><button type="button" class="pv-arrow" ${prevDay ? `data-day="${prevDay.day}"` : "disabled"} aria-label="Previous day">‹</button><div><span class="pv-k">${esc(dayWord)}</span>${pg.day === todayKey() ? `<span class="muted small">${esc(fullDay(pg.day))}</span>` : ""}</div><button type="button" class="pv-arrow" ${nextDay ? `data-day="${nextDay.day}"` : "disabled"} aria-label="Next day">›</button><span class="muted small pv-dn">Day ${pi + 1} of ${t.days.length}</span></div>
+      <div class="pv-row"><span class="pv-l">Focus</span><div>${pg.overviewHtml ? `<div class="rt-view clamp c2">${clean(pg.overviewHtml)}</div>` : `<button type="button" class="pv-add" data-fill="day:t-dover">+ What is this day about?</button>`}</div></div>
+      <div class="pv-row"><span class="pv-l">Next</span><div>
+        ${openSteps.length ? `<ol class="vsteps" data-steplist>${openSteps.slice(0, showN).map(([s, i]) => vstep([s, i], s.day < pg.day)).join("")}</ol>${openSteps.length > showN ? `<button type="button" class="pv-add" data-pvtog="allsteps">Show all ${openSteps.length} steps</button>` : ""}` : `<p class="small muted" style="margin:0">${daySteps.length ? "All steps done 🎉" : "No steps yet."}</p>`}
+        <div class="v-add"><input id="t-vsubnew" placeholder="+ Add a step, press Enter" aria-label="Add a step" enterkeyhint="done"></div>
+        ${doneSteps.length ? `<details class="vst-done"><summary>✓ ${doneSteps.length} done</summary><ol class="vsteps">${doneSteps.map((x) => vstep(x)).join("")}</ol></details>` : ""}
+      </div></div>
+      ${
+        openBn.length ?
+          `<div class="pv-row"><span class="pv-l bad">Stuck</span><div class="pv-stuck">${openBn
+            .map(([x, i]) => {
+              const [tc, tt] = spanTag(x.at);
+              return `<button type="button" class="pv-bn" data-fill="bnedit:${i}"><span class="bn-ic">${SVG(TL_IC.block)}</span><span class="pv-bn-t">${esc(x.issue)}</span><span class="tl-tag ${tc}">${tt}</span></button>`;
+            })
+            .join("")}</div></div>`
+        : ""
+      }
+    </section>
+
+    ${rows.length ? `<section class="pv-recent"><div class="pv-sh">Recent</div>${tlList(rows.slice(0, 3), true)}</section>` : ""}
+
+    <section class="pv-list"><div class="pv-sh">More</div>
+      ${more("det", "Details & findings", "", detBody, pg.html || (pg.detDocs || []).length ? "" : '<span class="tl-tag warn">empty</span>')}
+      ${more("links", "Links & files", dayLinks.length || "", dayLinks.length ? `<div class="schips">${dayLinks.map((l) => chip(l)).join("")}</div>` : `<p class="small muted" style="margin:0">No links for this day.</p>`)}
+      ${more("refl", "Reflection", "", hub.taskReflBlock ? hub.taskReflBlock(t, pg.day) : "")}
+      ${dayBn.some(([x]) => x.solved) ? more("solved", "Solved bottlenecks", dayBn.filter(([x]) => x.solved).length, dayBn.filter(([x]) => x.solved).map(([x]) => vbn(x)).join("")) : ""}
+      ${t.days.length > 1 ? more("days", "Other days", t.days.length - 1, `<div class="pv-days">${otherDays}</div>`) : ""}
+      ${more("tl", "Full timeline", t.log.length, `<div class="plg-list pv-tl">${drawLog(t, false)}</div>`)}
+      ${more("about", "About & connected tasks", "", `${t.overviewHtml || t.overview ? `<div class="kv-b" style="border:0;padding:0"><span class="kv-l">Goal</span>${html(rich(t, "overview"))}</div>` : ""}${aboutBlock}${relBlock}`)}
+    </section>
   </div>`;
 }
 
@@ -1048,9 +1175,28 @@ $("#tf").addEventListener("click", (e) => {
     saveTask("stay");
     drawTask();
     afterDraw();
+  } else if (b.dataset.askdone) {
+    if (b.dataset.askdone === "yes") markDone(t.id);
+    else {
+      askDone = "";
+      drawTask();
+      afterDraw();
+    }
+  } else if (b.dataset.pvtog) {
+    const k = b.dataset.pvtog;
+    pvOpen.has(k) ? pvOpen.delete(k) : pvOpen.add(k);
+    drawTask();
+    afterDraw();
   } else if (b.dataset.tlx) {
     const k = b.dataset.tlx;
     tlExp.has(k) ? tlExp.delete(k) : tlExp.add(k);
+    if (b.closest(".pv-recent")) {
+      const y = scrollY;
+      drawTask();
+      afterDraw();
+      scrollTo(0, y);
+      return;
+    }
     const l = $("#tf .plg-list"),
       sc = l.scrollTop;
     l.innerHTML = drawLog(t, mode === "edit");
@@ -1073,7 +1219,7 @@ $("#tf").addEventListener("click", (e) => {
     } else if (kind === "daybn") {
       goMode("edit", "day");
       $("#t-bnadd")?.click();
-    } else if (kind === "bn") {
+    } else if (kind === "bn" || kind === "bnedit") {
       const x = t.bottlenecks[+arg];
       bnOpen.add(x.id);
       daySel = x.day;
@@ -1427,6 +1573,8 @@ function saveTask(after = "close", base) {
     const e = t.log.findLast((l) => l.note === `Step done: ${o.text}`);
     if (e) e.at = s.doneAt;
   });
+  if (!isNew && autoStatus(t, old)) askDone = t.id;
+  if (t.status === "done") askDone = "";
   if (!isNew && old.status !== t.status)
     t.log.push({ at: nowISO(), note: `Status: ${STATUS_LABEL[old.status] || "—"} → ${STATUS_LABEL[t.status]}` });
   if (!isNew && (+old.progress || 0) !== (+t.progress || 0))
@@ -1451,7 +1599,8 @@ function saveTask(after = "close", base) {
   });
   bnSummary(t);
   // day pages: drop empty ones, keep plain text for cards, reports and search
-  const used = (d) => [...t.subtasks, ...t.bottlenecks, ...t.links].some((x) => x.day === d);
+  const used = (d) => [...t.subtasks, ...t.bottlenecks, ...t.links].some((x) => x.day === d) || (d === todayKey() && t.log.some((l) => isoDay(l.at) === d));
+  const todayPg = t.days.find((p) => p.day === todayKey());
   t.days.forEach((p) => {
     if (!p.none) return;
     const has = { steps: t.subtasks, bn: t.bottlenecks, links: t.links };
@@ -1486,6 +1635,11 @@ function saveTask(after = "close", base) {
     snap = JSON.parse(JSON.stringify(t));
   if (ix < 0) S.tasks.push(snap);
   else S.tasks[ix] = snap;
+  // an empty page for today isn't stored, but stays on screen so you can keep working on it
+  if (todayPg && !t.days.includes(todayPg) && t.status !== "done") {
+    t.days.push(todayPg);
+    t.days.sort((a, b) => a.day.localeCompare(b.day));
+  }
   isNew = false;
   if (after === "close") leave();
   if (justDone && t.repeat && t.repeat !== "none") {
