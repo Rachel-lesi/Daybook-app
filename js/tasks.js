@@ -294,8 +294,10 @@ function renderTaskPage() {
     $("#tf").innerHTML = `<div class="tp-bar"><button type="button" class="tp-back" id="t-close">← Tasks</button></div><p class="muted" style="padding:20px 0">${S.tasks.length ? "This task isn't here any more." : "Loading…"}</p>`;
     return;
   }
-  const same = !fresh && editing && editing.id === id;
+  const same = !fresh && editing && editing.id === id,
+    fid = same && document.activeElement && $("#tf").contains(document.activeElement) ? document.activeElement.id : "";
   loadTask(id, same ? { day: daySel, keepScroll: true } : {});
+  if (fid) document.getElementById(fid)?.focus(); // a refresh from the database keeps your place
 }
 function loadTask(id, opts = {}) {
   const t = typeof id === "object" ? id : S.tasks.find((x) => x.id === id);
@@ -318,6 +320,8 @@ function loadTask(id, opts = {}) {
   stOpen.clear();
   logSt = logAt = "";
   mode = isNew ? "edit" : opts.mode || "view";
+  editBase = mode === "edit" ? (isNew ? {} : JSON.parse(JSON.stringify(t))) : null;
+  autoState = "Changes save automatically";
   etab = isNew ? "task" : opts.tab || "day";
   if (typeof id === "object") pendingNew = null;
   drawTask();
@@ -541,7 +545,7 @@ function drawView() {
       <div class="vbn-top"><div class="vbn-ti"><b class="clamp c2">${esc(x.issue)}</b></div><span class="pill ${x.solved ? "ok" : "bad"}">${x.solved ? "Solved" : "Open"}</span></div>
       ${x.solved && x.how ? `<div class="vbn-how clamp c2"><span>How</span>${esc(x.how)}</div>` : ""}
       <div class="vbn-meta">${carry ? `<button type="button" class="linkish" data-day="${x.day}">${esc(dayLbl(x.day))} ›</button> · ` : ""}${esc(whenTxt(x.at) || "—")}${x.solved ? ` → solved ${esc(whenTxt(x.solvedAt) || "—")}` : ""}</div></div>`;
-  const filled = pg.overviewHtml || pg.html || daySteps.length || dayBn.length || dayLinks.length;
+  const filled = true; // the steps box is always there now
   const about = [
     ["Category", t.category ? catName(t.category) : ""],
     ["Assigned by", t.assignedBy],
@@ -612,10 +616,11 @@ function drawView() {
           : ""
         }
         ${pg.overviewHtml ? sec("s-focus", "plan", "Focus of the day", "", html(pg.overviewHtml)) : ""}
-        ${pg.html || (pg.detDocs || []).length ? sec("s-det", "note", "Details &amp; findings", "", (pg.html ? html(pg.html) : "") + docList(pg, "det")) : ""}
-        ${daySteps.length ? sec("s-steps", "steps", "Steps", `<span class="mini-bar"><i style="width:${Math.round((daySteps.filter(([s]) => s.done).length / daySteps.length) * 100)}%"></i></span>${daySteps.filter(([s]) => s.done).length}/${daySteps.length}`, stepList(daySteps)) : ""}
+        ${sec("s-steps", "steps", "Steps", daySteps.length ? `<span class="mini-bar"><i style="width:${Math.round((daySteps.filter(([s]) => s.done).length / daySteps.length) * 100)}%"></i></span>${daySteps.filter(([s]) => s.done).length}/${daySteps.length}` : "", (daySteps.length ? stepList(daySteps) : "") + `<div class="v-add"><input id="t-vsubnew" placeholder="+ Add a step, press Enter" aria-label="Add a step" enterkeyhint="done"></div>`)}
         ${dayBn.length ? sec("s-bn", "flame", "Bottlenecks", `${dayBn.filter(([x]) => !x.solved).length} open · ${dayBn.filter(([x]) => x.solved).length} solved`, dayBn.map(([x]) => vbn(x)).join("")) : ""}
         ${dayLinks.length ? sec("s-links", "link", "Links & files", "", `<div class="schips">${dayLinks.map((l) => chip(l)).join("")}</div>`) : ""}
+        ${pg.html || (pg.detDocs || []).length ? sec("s-det", "note", "Details &amp; findings", "", (pg.html ? html(pg.html) : "") + docList(pg, "det")) : ""}
+        ${hub.taskReflBlock ? hub.taskReflBlock(t, pg.day) : ""}
         ${filled ? "" : `<div class="dpage-empty"><p>Nothing written for this day yet.</p><button type="button" class="btn primary sm" data-goedit="day">Write this day</button></div>`}
       </article>
     </div>
@@ -639,12 +644,12 @@ function drawEdit() {
   if (etab === "day") body = editDay(t, pg);
   else if (etab === "task") body = editInfo(t);
   else body = editLog(t);
-  return `<div class="tp-bar"><button type="button" class="tp-back" id="t-back">← ${isNew ? "Cancel" : "Back to summary"}</button><h3 class="tp-title">${isNew ? "New work task" : "Edit · " + esc(t.title)}</h3></div>
+  return `<div class="tp-bar"><button type="button" class="tp-back" id="t-back">← ${isNew && !t.title ? "Cancel" : "Done"}</button><h3 class="tp-title">${isNew ? "New work task" : "Edit · " + esc(t.title)}</h3></div>
   ${isNew ? "" : `<div class="etabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-etab="${k}" aria-pressed="${etab === k}">${esc(l)}</button>`).join("")}</div>`}
   <div class="ebody">${body}</div>
   <div class="dlgfoot tp-foot">
     ${!isNew && etab === "task" ? `<button class="btn ghost danger sm" type="button" id="t-del">${confirmDel ? "Tap again to delete" : "Delete task"}</button>` : "<span></span>"}
-    <div style="display:flex;gap:8px"><button class="btn" type="button" id="t-back">${isNew ? "Cancel" : "Discard changes"}</button><button class="btn primary" type="button" id="t-save">Save</button></div>
+    <div style="display:flex;gap:10px;align-items:center"><span class="autosave" id="t-autosave">${autoState}</span><button class="btn primary" type="button" id="t-done">Done</button></div>
   </div>`;
 }
 const shortWhen = (iso) => (iso ? `${isoDay(iso) === todayKey() ? "Today" : new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ${fmtTime(iso)}` : "set time");
@@ -687,8 +692,6 @@ function editDay(t, pg) {
   return `<div class="dnav">${dayStrip(t, true)}</div>
     <div class="epage-h"><div><span class="dpage-n">Day ${pi + 1} of ${t.days.length}</span><h4>${esc(fullDay(pg.day))}</h4></div><span class="dpage-act"><button type="button" class="when-chip" data-pagedate title="Move this page to another date">${SVG(ICON.edit)}Change date</button>${t.days.length > 1 ? `<button type="button" class="linkbtn small danger" data-pagedel>${pageDelAsk ? "Tap again: removes its steps and links too" : "Remove day"}</button>` : ""}</span></div>
     <div class="ef s-focus"><span class="ef-l">${SVG(ICON.plan)}Focus of the day</span>${rteHTML("t-dover", pg.overviewHtml || "", "What is today about? e.g. Finish the family-level checks for pipes", "short")}</div>
-    <div class="ef s-det"><span class="ef-l">${SVG(ICON.note)}Details &amp; findings</span>${rteHTML("t-desc", pg.html || "", pi ? "Findings, decisions, what changed since last time" : "What exactly was asked, expected output, where the data is")}
-      ${docList(pg, "det", true)}${docAdder("det")}</div>
     <div class="ef s-steps"><span class="ef-l">${SVG(ICON.steps)}Steps</span>
       ${daySteps.length ? `<ul class="st-list" data-steplist>${daySteps.map(([s, i]) => stepLi(s, i)).join("")}</ul>` : ""}
       <div class="qrow"><textarea id="t-subnew" rows="1" placeholder="Add a step, then press Enter" class="inp grow1"></textarea><button class="btn sm" type="button" id="t-subadd">Add</button></div></div>
@@ -696,7 +699,10 @@ function editDay(t, pg) {
       ${dayBn.map(([x, i]) => bnCard(x, i)).join("")}<button type="button" class="btn sm ghost bn-add" id="t-bnadd">+ Add a bottleneck</button></div>
     <div class="ef s-links"><span class="ef-l">${SVG(ICON.link)}Links &amp; files</span>
       ${dayLinks.length ? `<div class="schips">${dayLinks.map(([l, i]) => chip(l, `<button type="button" class="schip-x" data-linkedit="${i}" aria-label="Edit link" title="Rename">${SVG(ICON.edit)}</button><button type="button" class="schip-x" data-linkdel="${i}" aria-label="Remove link">✕</button>`)).join("")}</div>` : ""}
-      <div class="qrow rwrap"><input id="t-linkurl" type="url" placeholder="Paste a link (drive, sheet, ticket)" class="inp"><input id="t-linklabel" placeholder="Name (optional)" class="inp" style="max-width:170px"><button class="btn sm" type="button" id="t-linkadd">Add</button></div></div>`;
+      <div class="qrow rwrap"><input id="t-linkurl" type="url" placeholder="Paste a link (drive, sheet, ticket)" class="inp"><input id="t-linklabel" placeholder="Name (optional)" class="inp" style="max-width:170px"><button class="btn sm" type="button" id="t-linkadd">Add</button></div></div>
+    <div class="ef s-det"><span class="ef-l">${SVG(ICON.note)}Details &amp; findings</span>${rteHTML("t-desc", pg.html || "", "Once you're done: what you found, decided or delivered")}
+      ${docList(pg, "det", true)}${docAdder("det")}</div>
+    <p class="small muted ef-hint">Your reflection for this task goes in <b>+ Reflection</b> → Work, next to the Add button at the top.</p>`;
 }
 function editInfo(t) {
   const subs = t.subtasks,
@@ -804,6 +810,7 @@ function applyDue(t) {
 }
 function redrawKeep(focusId) {
   pageDelAsk = false;
+  scheduleAuto();
   const sc = window.scrollY,
     lsc = $("#tf .plg-list")?.scrollTop,
     keep = ["t-note", "t-memo", "t-subnew", "t-linkurl", "t-linklabel", "t-doc-impact-url", "t-doc-impact-name", "t-doc-notes-url", "t-doc-notes-name", "t-doc-det-url", "t-doc-det-name"].map((id) => [id, $("#" + id)?.value || ""]);
@@ -825,8 +832,95 @@ function goDay(d) {
   drawTask();
   afterDraw();
 }
+// ---------- auto-save: edits are stored as you type; the log lines are written once, when you finish
+let editBase = null,
+  autoT = 0,
+  autoState = "Changes save automatically";
+function setAuto(txt) {
+  autoState = txt;
+  const el = $("#t-autosave");
+  if (el) el.textContent = txt;
+}
+function scheduleAuto() {
+  if (mode !== "edit") return;
+  clearTimeout(autoT);
+  setAuto("Saving…");
+  autoT = setTimeout(autoSave, 700);
+}
+function autoSave() {
+  clearTimeout(autoT);
+  if (mode !== "edit" || !editing) return;
+  readTaskForm();
+  const t = editing;
+  if (!t.title) return setAuto("Give the task a name to save it");
+  const c = JSON.parse(JSON.stringify(t));
+  if (c._dueNew !== undefined && c._dueNew !== null) c.due = c._dueNew;
+  delete c._dueNew;
+  delete c._dueWhy;
+  c.bottlenecks = c.bottlenecks.filter((x) => x.issue);
+  bnSummary(c);
+  const used = (d) => [...c.subtasks, ...c.bottlenecks, ...c.links].some((x) => x.day === d);
+  c.days = c.days.filter((p) => p.html || p.overviewHtml || p.none || (p.detDocs || []).length || used(p.day));
+  c.desc = c.days.map((p) => [toPlain(p.overviewHtml), toPlain(p.html)].filter(Boolean).join("\n")).filter(Boolean).join("\n");
+  c.descHtml = ([...c.days].reverse().find((p) => p.html) || {}).html || "";
+  if (!c.parentId) delete c.parentId;
+  c.updatedAt = nowISO();
+  put("tasks", c.id, strip(c));
+  const ix = S.tasks.findIndex((x) => x.id === c.id);
+  if (ix < 0) S.tasks.push(c);
+  else S.tasks[ix] = c;
+  if (S.taskId !== c.id) {
+    S.taskId = c.id;
+    history.replaceState(null, "", "#task/" + c.id);
+    shownHash = location.hash;
+  }
+  setAuto("Saved " + fmtTime(c.updatedAt));
+}
+// leaving the edit page: save once more and write the log lines
+function finishEdit() {
+  clearTimeout(autoT);
+  readTaskForm();
+  const t = editing;
+  if (!t.title) {
+    if (isNew) {
+      editing = null;
+      isNew = false;
+      return t.parentId ? openTask(t.parentId) : leave();
+    }
+    toast("Give the task a name first");
+    return;
+  }
+  if (!saveTask("stay", editBase || {})) return;
+  editBase = null;
+  mode = "view";
+  if (S.taskId !== t.id) {
+    S.taskId = t.id;
+    history.replaceState(null, "", "#task/" + t.id);
+    shownHash = location.hash;
+  }
+  drawTask();
+  window.scrollTo(0, 0);
+  afterDraw();
+  toast("Saved");
+}
+// going to another page while editing still finishes the edit
+window.addEventListener("hashchange", () => {
+  if (editing && mode === "edit" && location.hash !== shownHash && !location.hash.startsWith("#task/")) {
+    readTaskForm();
+    if (editing.title) saveTask("stay", editBase || {});
+    editBase = null;
+    mode = "view";
+  }
+});
+window.addEventListener("pagehide", () => {
+  if (editing && mode === "edit" && editing.title) autoSave();
+});
 function goMode(m, tab) {
   readTaskForm();
+  if (m === "edit" && mode !== "edit") {
+    editBase = JSON.parse(JSON.stringify(S.tasks.find((x) => x.id === editing.id) || {}));
+    autoState = "Changes save automatically";
+  }
   mode = m;
   if (tab) etab = tab;
   confirmDel = false;
@@ -870,18 +964,23 @@ function pendingLog() {
 $("#tf").addEventListener("input", (e) => {
   if (e.target.id === "t-prog") $("#t-pv").textContent = e.target.value + "%";
   if (e.target.classList.contains("grow1")) growTA(e.target);
+  // the add boxes (new step, link, update) only save when added
+  if (!/^t-(subnew|linkurl|linklabel|note|memo|doc-)/.test(e.target.id || "")) scheduleAuto();
 });
+$("#tf").addEventListener("change", () => scheduleAuto());
 $("#tf").addEventListener("change", (e) => {
   // ticking a step on the summary saves straight away
   const v = e.target.dataset.vtog;
   if (v !== undefined) {
-    const s = editing.subtasks[+v];
+    const s = editing.subtasks[+v],
+      box = e.target.getBoundingClientRect();
     s.done = e.target.checked;
     s.doneAt = s.done ? dayAt(daySel) : "";
     autoProgress();
     saveTask("stay");
     drawTask();
     afterDraw();
+    cheer(s, box);
     return;
   }
   if (e.target.dataset.bnchk !== undefined) {
@@ -899,12 +998,28 @@ $("#tf").addEventListener("change", (e) => {
   const i = e.target.dataset.subtog;
   if (i === undefined) return;
   readTaskForm();
-  const s = editing.subtasks[+i];
+  const s = editing.subtasks[+i],
+    box = e.target.getBoundingClientRect();
   s.done = e.target.checked;
   s.doneAt = s.done ? dayAt(daySel) : "";
   autoProgress();
   redrawKeep();
+  cheer(s, box);
 });
+// a little feedback when a step is ticked, and a burst when the day's steps are all done
+function cheer(s, box) {
+  const li = document.querySelector(`#tf li[data-sid="${CSS.escape(s.id)}"]`);
+  if (li && s.done) {
+    li.classList.add("pop");
+    setTimeout(() => li.classList.remove("pop"), 700);
+  }
+  if (!s.done) return;
+  const day = editing.subtasks.filter((x) => x.day === s.day);
+  if (day.length > 1 && day.every((x) => x.done)) {
+    hub.celebrate(box.left + box.width / 2, box.top + box.height / 2);
+    toast(`All ${day.length} steps done for ${s.day === todayKey() ? "today" : fmtDate(s.day)} 🎉`);
+  }
+}
 $("#tf").addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b || !$("#tf").contains(b)) return;
@@ -991,13 +1106,8 @@ $("#tf").addEventListener("click", (e) => {
   else if (b.dataset.goedit) goMode("edit", b.dataset.goedit);
   else if (b.dataset.etab) goMode("edit", b.dataset.etab);
   else if (b.id === "t-close") leave();
-  else if (b.id === "t-back") {
-    if (isNew) {
-      editing = null;
-      isNew = false;
-      return t.parentId ? openTask(t.parentId) : leave();
-    }
-    loadTask(t.id, { day: daySel });
+  else if (b.id === "t-back" || b.id === "t-done") finishEdit();
+  else if (false) {
   } else if (b.id === "t-dayadd") {
     readTaskForm();
     const add = (d) => {
@@ -1038,7 +1148,9 @@ $("#tf").addEventListener("click", (e) => {
   } else if (b.dataset.openrel) {
     if (mode === "edit") {
       readTaskForm();
-      if (!saveTask("stay")) return;
+      if (!saveTask("stay", editBase || undefined)) return;
+      editBase = null;
+      mode = "view";
     }
     openTask(b.dataset.openrel);
   } else if (b.id === "t-follow") {
@@ -1060,7 +1172,11 @@ $("#tf").addEventListener("click", (e) => {
   } else if (b.parentElement.id === "t-st") {
     readTaskForm();
     t.status = b.dataset.v;
-    if (b.dataset.v === "done") t.progress = 100;
+    if (b.dataset.v === "done") {
+      t.progress = 100;
+      const r = b.getBoundingClientRect();
+      hub.celebrate(r.left + r.width / 2, r.top);
+    }
     redrawKeep(b.dataset.v === "done" ? "t-impact" : null);
   } else if (b.parentElement.id === "t-urg") {
     readTaskForm();
@@ -1220,8 +1336,7 @@ $("#tf").addEventListener("click", (e) => {
       leave();
       toast("Task deleted");
     }
-  } else if (b.id === "t-save") {
-    readTaskForm();
+  } else if (b.id === "t-save-old") {
     if (saveTask("view")) {
       mode = "view";
       if (S.taskId !== t.id) {
@@ -1236,6 +1351,20 @@ $("#tf").addEventListener("click", (e) => {
   }
 });
 $("#tf").addEventListener("keydown", (e) => {
+  if (e.target.id === "t-vsubnew" && e.key === "Enter") {
+    e.preventDefault();
+    const n = e.target.value.trim();
+    if (!n) return;
+    editing.subtasks.push({ id: newSubId(), text: n, done: false, day: daySel });
+    autoProgress();
+    saveTask("stay");
+    drawTask();
+    afterDraw();
+    const inp = $("#t-vsubnew");
+    inp?.focus();
+    document.querySelector("#tf .s-steps li:last-of-type")?.classList.add("pop");
+    return;
+  }
   if (e.key !== "Enter") return;
   if (e.target.matches && e.target.matches("textarea.grow1") && !e.shiftKey) {
     if (e.target.id === "t-memo") return;
@@ -1274,9 +1403,9 @@ function nextDue(from, rep) {
   return dkey(dt);
 }
 // after: "close" shuts the window, "view" goes back to the summary, "stay" saves quietly
-function saveTask(after = "close") {
+function saveTask(after = "close", base) {
   const t = editing,
-    old = isNew ? {} : S.tasks.find((x) => x.id === t.id) || {};
+    old = base || (isNew ? {} : S.tasks.find((x) => x.id === t.id) || {});
   if (!t.title) {
     toast("Give the task a name first");
     if (mode === "edit" && etab !== "task") goMode("edit", "task");

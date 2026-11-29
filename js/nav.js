@@ -58,8 +58,7 @@ const NAV = {
     label: "Journal",
     icon: "book",
     subs: [
-      ["reflection", "Reflection", "reflect"],
-      ["archive", "Archive", "reflect"],
+      ["archive", "Library", "reflect"],
       ["weekly", "Weekly report", "reflect"],
     ],
   },
@@ -100,6 +99,36 @@ function parseRoute() {
   return { main: m, sub: s[0], view: s[2] };
 }
 const subHref = (m, i, sub) => "#" + (i === 0 ? m : m + "-" + sub);
+// PC: a sidebar on the left, with the current section's pages nested under it
+const LOGO = (document.querySelector(".sp-icon") || { outerHTML: "" }).outerHTML.replace(/id="lg([a-z]\d)"/g, 'id="sn$1"').replace(/url\(#lg([a-z]\d)\)/g, "url(#sn$1)");
+const side = document.createElement("aside");
+side.className = "sidenav";
+side.id = "sidenav";
+side.setAttribute("aria-label", "Main");
+document.body.prepend(side);
+function renderSide() {
+  const item = (m) => {
+    const N = NAV[m],
+      on = m === S.main;
+    let subs = "";
+    if (on && N.subs.length > 1) {
+      const groups = N.groups || [[null, null]];
+      subs = `<div class="sn-subs">${groups
+        .map(([g, gl]) => {
+          const L = N.subs.map((x, i) => [x, i]).filter(([x]) => !g || x[3] === g);
+          return `${gl ? `<span class="sn-grp">${gl}</span>` : ""}${L.map(([[k, l], i]) => `<a href="${subHref(m, i, k)}" ${k === S.sub && S.view !== "task" ? 'aria-current="page"' : ""} class="${k === S.sub ? "on" : ""}">${l}</a>`).join("")}`;
+        })
+        .join("")}</div>`;
+    }
+    return `<div class="sn-item ${on ? "open" : ""}"><a href="#${m}" class="sn-main" ${on ? 'aria-current="page"' : ""}>${SVG(ICON[N.icon])}<span>${N.label}</span>${m === "work" ? `<span class="count" data-cwork>0</span>` : ""}</a>${subs}</div>`;
+  };
+  side.innerHTML = `<a href="#today" class="sn-brand"><span class="sn-logo" aria-hidden="true"></span><span><b>Daybook</b><small id="sn-date"></small></span></a>
+    <nav class="sn-list">${MAIN_TABS.map(item).join("")}</nav>
+    <div class="sn-foot">${item("settings")}</div>`;
+  const d = new Date();
+  $("#sn-date").textContent = d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  side.querySelector(".sn-logo").innerHTML = LOGO;
+}
 function buildNav() {
   const tab = (m, cls) =>
     `<a href="#${m}" data-m="${m}" class="${cls}">${SVG(ICON[NAV[m].icon])}<span>${NAV[m].label}</span>${m === "work" ? `<span class="count" data-cwork>0</span>` : ""}</a>`;
@@ -108,6 +137,7 @@ function buildNav() {
   $("#settings-btn").innerHTML = SVG(ICON.gear);
 }
 function renderNav() {
+  renderSide();
   document.querySelectorAll("[data-m]").forEach((a) => {
     if (a.dataset.m === S.main) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");

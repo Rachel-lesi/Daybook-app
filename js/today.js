@@ -61,6 +61,7 @@ function render() {
   hub.tickTimer();
   if (S.view === "reflect") hub.renderReflect();
   if (S.view === "routine") hub.renderRoutine();
+  if (hub.renderReflCards) hub.renderReflCards();
 }
 const sortTasks = (arr) =>
   arr
@@ -559,6 +560,40 @@ function renderToday() {
         .join("")
     : `<li class="empty">Completed to-dos and work tasks show up here.</li>`;
 }
+// a small confetti burst for finished things
+function celebrate(x, y) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const box = document.createElement("div");
+  box.className = "confetti";
+  box.style.left = x + "px";
+  box.style.top = y + "px";
+  const cols = ["var(--accent)", "var(--ok)", "var(--pink)", "var(--warm)", "var(--link)", "var(--med)"];
+  for (let i = 0; i < 22; i++) {
+    const b = document.createElement("i"),
+      a = (Math.PI * 2 * i) / 22 + Math.random() * 0.4,
+      d = 50 + Math.random() * 70;
+    b.style.setProperty("--dx", Math.cos(a) * d + "px");
+    b.style.setProperty("--dy", Math.sin(a) * d - 30 + "px");
+    b.style.setProperty("--r", Math.random() * 360 + "deg");
+    b.style.background = cols[i % cols.length];
+    box.appendChild(b);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 1100);
+}
+Object.defineProperties(hub, { celebrate: { get: () => celebrate, enumerable: true } });
+// any checkbox that gets ticked gives a small "pop", even after the list is redrawn
+document.addEventListener("change", (e) => {
+  const c = e.target;
+  if (!(c instanceof HTMLInputElement) || c.type !== "checkbox" || !c.checked) return;
+  const attr = [...c.attributes].find((a) => a.name.startsWith("data-"));
+  setTimeout(() => {
+    const el = attr ? document.querySelector(`input[${attr.name}="${CSS.escape(attr.value)}"]`) : c;
+    if (!el) return;
+    el.classList.add("tick-pop");
+    setTimeout(() => el.classList.remove("tick-pop"), 500);
+  }, 0);
+});
 // selecting and deleting several tasks at once
 S.sel = new Set();
 S.selMode = false;

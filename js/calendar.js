@@ -237,9 +237,7 @@ document.addEventListener("click", (e) => {
   }
   const rf = e.target.closest("[data-calrefl]");
   if (rf) {
-    hub.rDate = rf.dataset.calrefl;
-    hub.rDirty = false;
-    location.hash = "#reflect";
+    hub.openRefl(rf.dataset.calrefl);
     return;
   }
 });

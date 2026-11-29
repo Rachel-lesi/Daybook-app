@@ -229,9 +229,6 @@ $("#s-res").addEventListener("click", (e) => {
     location.hash = "#calendar";
     hub.render();
   } else if (b.dataset.srRefl) {
-    hub.rDate = b.dataset.srRefl;
-    hub.rDirty = false;
-    location.hash = "#reflect";
-    hub.render();
+    hub.openRefl(b.dataset.srRefl);
   } else if (b.dataset.srView) location.hash = "#" + b.dataset.srView;
 });

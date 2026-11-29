@@ -161,18 +161,7 @@ document.addEventListener("click", (e) => {
     return;
   }
   const rd = e.target.closest("[data-rdate]");
-  if (rd) {
-    hub.rDate = rd.dataset.rdate;
-    hub.rDirty = false;
-    hub.rDraft = null;
-    if (S.arcArea) hub.rArea = S.arcArea;
-    if (S.main === "journal" && S.sub !== "reflection") {
-      location.hash = "#journal";
-    } else {
-      hub.renderReflect();
-      window.scrollTo({ top: 0 });
-    }
-  }
+  if (rd) hub.openRefl(rd.dataset.rdate, S.arcArea || undefined);
 });
 document.addEventListener("change", (e) => {
   const ck = e.target.closest("[data-check]");

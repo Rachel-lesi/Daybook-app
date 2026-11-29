@@ -1040,3 +1040,128 @@ li.vst.dragable .st-grip{margin-left:-4px;height:22px}
 .task.picked .tsel{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .task.selmode .tbtn{pointer-events:none;opacity:.5}
 .wtools .btn{display:inline-flex;align-items:center;gap:5px}
+
+/* ===== Reflections: + Reflection menu, editor pop-up, cards ===== */
+.rq{position:relative;display:inline-flex}
+.rq-btn{white-space:nowrap}
+.rq-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:40;display:grid;min-width:210px;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:0 14px 36px color-mix(in srgb,var(--ink) 18%,transparent);animation:rqIn .14s ease-out}
+.rq-menu[hidden]{display:none}
+@keyframes rqIn{from{opacity:0;transform:translateY(-4px)}}
+.rq-h{font-size:.68rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:6px 10px 4px}
+.rq-menu button{display:flex;align-items:center;justify-content:space-between;gap:10px;border:0;background:none;padding:9px 10px;border-radius:9px;font:inherit;font-size:.92rem;font-weight:600;color:var(--ink);cursor:pointer;text-align:left}
+.rq-menu button:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.rq-done{font-size:.7rem;font-weight:700;color:var(--ok)}
+dialog.rdlg{width:min(720px,calc(100vw - 24px))}
+.rd{display:grid;gap:14px;padding:16px 18px 0;max-height:calc(100dvh - 40px);overflow-y:auto}
+.rd-top{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:-16px;z-index:3;background:var(--surface);padding:6px 0;margin-top:-6px}
+.rd-areas{flex-wrap:wrap}
+.rd-areas .r-dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ok);margin-left:5px;vertical-align:middle}
+.rd-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.rd-head h3{margin:0;font-family:var(--f-display);font-size:1.25rem}
+.rd-head input{width:auto}
+.rd-auto{border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:color-mix(in srgb,var(--accent) 5%,var(--surface))}
+.rd-auto summary{cursor:pointer;font-size:.82rem;font-weight:700;color:var(--muted)}
+.rd-auto ul{margin:8px 0 2px;padding-left:1.2em;font-size:.86rem;display:grid;gap:3px}
+.rd-fields{display:grid;gap:12px}
+@media (min-width:700px){.rd-fields{grid-template-columns:1fr 1fr}}
+.rd-tasks{display:grid;gap:6px;padding-top:6px;border-top:1px solid var(--line)}
+.rd-sh{font-weight:700;font-size:.9rem}
+.rd-part{border:1px solid var(--line);border-left:3px solid var(--c0);border-radius:10px;background:var(--surface)}
+.rd-ph{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:9px 12px;font:inherit;color:var(--ink);text-align:left;cursor:pointer;text-transform:none;letter-spacing:normal}
+.rd-pt{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rd-part.open .bn-chev{transform:rotate(90deg)}
+.rd-pb{display:grid;gap:10px;padding:0 12px 12px}
+.rd-add{justify-self:start;max-width:100%;border-style:dashed}
+.rd-mood{display:flex;gap:6px}
+.rd-foot{position:sticky;bottom:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 0 calc(14px + env(safe-area-inset-bottom));background:var(--surface);border-top:1px solid var(--line);margin-top:4px}
+.rd-foot .btn{margin-left:auto}
+.autosave{font-size:.78rem;color:var(--muted)}
+/* reflection cards on Today, Study and Self-study */
+.rcard{display:grid;gap:8px;border-left:3px solid color-mix(in srgb,var(--accent) 50%,var(--line))}
+.rcard.has{border-left-color:var(--ok)}
+.rc-h{display:flex;align-items:center;gap:8px}
+.rc-h .btn{margin-left:auto}
+.rc-ic{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--accent);font-size:.8rem}
+.rc-row{display:grid;gap:1px}
+.rc-row > span{font-size:.64rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.rc-row > div{font-size:.88rem;line-height:1.45}
+.t-refl{margin-top:16px}
+#study-refl,#growth-refl{margin-top:16px}
+.s-refl{--sc:var(--c3)}
+.dsec.s-refl .rc-row{margin-left:0}
+.ef-hint{margin:0;padding-left:12px}
+#rdlg .rd-head input{width:auto;flex:none;min-width:150px}
+.rcard{padding:12px 14px}
+.rq-s{display:none}
+@media (max-width:600px){.rq-l{display:none}.rq-s{display:inline;font-size:1.05rem}.rq-btn{padding-left:14px;padding-right:14px}}
+@media (max-width:999px){.t-refl{order:20}}
+
+/* ===== Left sidebar on PC ===== */
+.sidenav{display:none}
+@media (min-width:1000px){
+  body{padding-left:236px}
+  .sidenav{display:flex;flex-direction:column;gap:6px;position:fixed;left:0;top:0;bottom:0;width:236px;z-index:30;padding:18px 12px 14px;background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:saturate(1.4) blur(16px);backdrop-filter:saturate(1.4) blur(16px);border-right:1px solid var(--line);overflow-y:auto}
+  .sn-brand{display:flex;align-items:center;gap:10px;padding:2px 8px 14px;text-decoration:none;color:var(--ink)}
+  .sn-logo svg{width:38px;height:38px;display:block;border-radius:11px}
+  .sn-brand b{display:block;font-family:var(--f-display);font-size:1.1rem;letter-spacing:-.01em}
+  .sn-brand small{display:block;font-family:var(--f-mono);font-size:.68rem;color:var(--muted)}
+  .sn-list{display:grid;gap:2px;flex:1;align-content:start}
+  .sn-main{position:relative;display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:12px;color:var(--muted);font-weight:600;font-size:.92rem;text-decoration:none;transition:background .15s,color .15s,transform .15s}
+  .sn-main svg{width:19px;height:19px;flex:none}
+  .sn-main:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);transform:translateX(2px)}
+  .sn-main[aria-current="page"]{background:var(--accent);color:var(--accent-ink);box-shadow:0 6px 16px color-mix(in srgb,var(--accent) 28%,transparent)}
+  .sn-main .count{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:99px;font-size:.68rem;display:grid;place-items:center;background:color-mix(in srgb,var(--pink) 80%,var(--surface));color:var(--ink)}
+  .sn-main .count[hidden]{display:none}
+  .sn-subs{display:grid;gap:1px;margin:4px 0 8px 22px;padding-left:12px;border-left:2px solid var(--line);animation:snIn .18s ease-out}
+  @keyframes snIn{from{opacity:0;transform:translateY(-4px)}}
+  .sn-subs a{padding:6px 10px;border-radius:9px;color:var(--muted);font-size:.86rem;font-weight:500;text-decoration:none}
+  .sn-subs a:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 5%,transparent)}
+  .sn-subs a.on{color:var(--accent);font-weight:700;background:color-mix(in srgb,var(--accent) 10%,transparent)}
+  .sn-grp{font-size:.64rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:8px 10px 2px;opacity:.8}
+  .sn-foot{border-top:1px solid var(--line);padding-top:8px}
+  /* the old top menu and page tabs move into the sidebar */
+  nav.tabs.maintabs,#subtabs{display:none !important}
+  header.top{margin-top:0}
+  header.top::before{inset:0}
+  header.top > .wrap{padding-top:12px}
+  #settings-btn{display:none}
+}
+/* with the sidebar, the task page only has room for three columns on wide screens */
+@media (min-width:1000px) and (max-width:1379px){
+  .tp-grid{grid-template-columns:minmax(0,1fr) 340px}
+  .tp-left{display:contents}
+  .tp-left,.tp-right{position:static}
+  .tp-left .dnav{grid-column:1/-1;order:1}
+  .tk-fill{grid-column:1/-1;order:1}
+  .tp-main,.tp-right{order:2}
+  .tk-rel2,.tk-about2{order:3}
+  .tp-right{position:sticky;top:16px}
+  .tp-left .dstrip{flex-direction:row;overflow-x:auto;padding:2px 2px 6px}
+  .tp-left .dstrip > button{width:58px;display:grid;justify-items:center;padding:6px 0 5px;border-radius:14px}
+  .tp-left .dstrip > button b{order:0;font-size:1.25rem}
+  .tp-left .dstrip > button .ddots{margin:2px 0 0}
+  .tp-left .dstrip .dstrip-add{width:auto;padding:0 14px}
+}
+@media (min-width:1380px){.tp-grid{grid-template-columns:220px minmax(0,1fr) 360px}}
+@media (min-width:1000px) and (max-width:1379px){.tp-left .dstrip{align-items:flex-start}.tp-left .dstrip > button{height:auto;align-content:start;gap:0}.tp-left .dstrip .dstrip-add{align-self:stretch}}
+
+/* ===== Livelier feedback ===== */
+.btn{transition:transform .12s ease,box-shadow .15s,background .15s}
+.btn:active{transform:scale(.96)}
+input[type=checkbox]{transition:transform .15s}
+input[type=checkbox]:active{transform:scale(.85)}
+.tick-pop{animation:tickPop .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes tickPop{0%{transform:scale(.6)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+li.pop{animation:rowPop .7s ease-out}
+@keyframes rowPop{0%{background:color-mix(in srgb,var(--ok) 22%,transparent)}100%{background:transparent}}
+.confetti{position:fixed;z-index:9999;pointer-events:none;width:0;height:0}
+.confetti i{position:absolute;width:7px;height:10px;border-radius:2px;animation:conf 1s cubic-bezier(.2,.7,.4,1) forwards}
+@keyframes conf{0%{transform:translate(0,0) rotate(0);opacity:1}100%{transform:translate(var(--dx),calc(var(--dy) + 60px)) rotate(var(--r));opacity:0}}
+.tk-prog .rg-fg{transition:stroke-dasharray .6s cubic-bezier(.3,1.2,.5,1)}
+.mini-bar i{transition:width .5s ease}
+.v-add{margin-top:4px}
+.v-add input{width:100%;border:0;border-bottom:1.5px dashed var(--line);border-radius:0;background:transparent;padding:6px 2px;font-size:.9rem;box-shadow:none}
+.v-add input:focus{outline:none;border-bottom-color:var(--accent)}
+.dsec,.vbn,.st-row,.bn-row,.rcard{transition:box-shadow .15s,transform .15s}
+.rcard:hover,.tp-box:hover{box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 8%,transparent)}
+@media (prefers-reduced-motion:reduce){.tick-pop,li.pop,.sn-subs,.rq-menu{animation:none}}
