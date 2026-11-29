@@ -1463,3 +1463,13 @@ li.pop .vst-t,li.pop .grow{background:linear-gradient(currentColor,currentColor)
 .nt-files .nt-file{flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nt-fact{display:flex;gap:4px;margin-left:auto}
 .nt-attach{cursor:pointer}
+/* file rows inside note cards: never wider than the card */
+.note{min-width:0}
+.nt-files li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;flex-wrap:nowrap}
+.nt-fmain{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.nt-files .nt-file{min-width:0;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.88rem;text-align:left}
+.nt-fact{display:flex;gap:2px;margin-left:0}
+.nt-fact .iconbtn{width:30px;height:30px}
+.nt-fact .iconbtn svg{width:16px;height:16px}
+.nt-frm{color:var(--crit)}
+.nt-act{flex-wrap:wrap}

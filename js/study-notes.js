@@ -303,19 +303,22 @@ const tagsFor = (k) => {
   const own = c && Array.isArray(c.noteTags) ? c.noteTags.filter((t) => t && t.key).map((t) => [t.key, t.label || t.key]) : [];
   return own.length ? own : NOTE_TAGS;
 };
-const tagLabel = (n) => (tagsFor(nKey(n)).find((t) => t[0] === n.tag) || NOTE_TAGS.find((t) => t[0] === n.tag) || ["", "Note"])[1];
+const COURSE_TAG_NAMES = { textbook: "Textbooks (PDF)", classnotes: "After-class notes", workbook: "Practice workbook", solutions: "Worked solutions", realworld: "AI in the Real World", project: "Project resources" };
+const tagLabel = (n) => (tagsFor(nKey(n)).find((t) => t[0] === n.tag) || NOTE_TAGS.find((t) => t[0] === n.tag) || ["", COURSE_TAG_NAMES[n.tag] || "Note"])[1];
 const fileBusy = {};
 // files attached to a note (an uploaded-file item has one; any note or link can have more attached)
 const filesOf = (n) => (Array.isArray(n.files) && n.files.length ? n.files : n.fileId ? [{ id: n.fileId, name: n.fileName || n.title, size: n.size || 0, type: n.mime || "" }] : []);
 let fileRm = "";
+const ICON_OPEN = '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  ICON_DL = '<path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/>';
 const fileRows = (n) => {
   const fs = filesOf(n);
   return fs.length || fileBusy[n.id]
     ? `<ul class="nt-files">${fs
         .map(
           (f) =>
-            `<li><span class="nt-fic">${esc((f.name || "").split(".").pop().toUpperCase().slice(0, 4) || "FILE")}</span><button type="button" class="linkbtn nt-file" data-file-open="${esc(n.id)}|${esc(f.id)}">${esc(f.name)}</button><span class="small muted">${esc(fmtSize(f.size || 0))}${fileBusy[f.id] ? " · " + esc(fileBusy[f.id]) : ""}</span><span class="nt-fact"><button type="button" class="btn sm" data-file-open="${esc(n.id)}|${esc(f.id)}">Open</button><button type="button" class="btn sm ghost" data-file-save="${esc(n.id)}|${esc(f.id)}">Download</button>${
-              n.kind === "file" && fs.length === 1 ? "" : `<button type="button" class="btn sm ghost danger" data-file-rm="${esc(n.id)}|${esc(f.id)}">${fileRm === n.id + "|" + f.id ? "Tap again to remove" : "✕"}</button>`
+            `<li><span class="nt-fic">${esc((f.name || "").split(".").pop().toUpperCase().slice(0, 4) || "FILE")}</span><span class="nt-fmain"><button type="button" class="linkbtn nt-file" data-file-open="${esc(n.id)}|${esc(f.id)}" title="${esc(f.name)}">${esc(f.name)}</button><span class="small muted">${esc(fmtSize(f.size || 0))}${fileBusy[f.id] ? " · " + esc(fileBusy[f.id]) : ""}</span></span><span class="nt-fact"><button type="button" class="iconbtn sm" data-file-open="${esc(n.id)}|${esc(f.id)}" title="Open" aria-label="Open ${esc(f.name)}">${SVG(ICON_OPEN)}</button><button type="button" class="iconbtn sm" data-file-save="${esc(n.id)}|${esc(f.id)}" title="Download" aria-label="Download ${esc(f.name)}">${SVG(ICON_DL)}</button>${
+              n.kind === "file" && fs.length === 1 ? "" : fileRm === n.id + "|" + f.id ? `<button type="button" class="btn sm solid-danger" data-file-rm="${esc(n.id)}|${esc(f.id)}">Remove?</button>` : `<button type="button" class="iconbtn sm nt-frm" data-file-rm="${esc(n.id)}|${esc(f.id)}" title="Remove this file" aria-label="Remove ${esc(f.name)}">✕</button>`
             }</span></li>`,
         )
         .join("")}${fileBusy[n.id] ? `<li class="small">${esc(fileBusy[n.id])}</li>` : ""}</ul>`
@@ -331,7 +334,7 @@ function noteCard(n, showFolder) {
       : n.kind === "link" ? `${SVG(ICON.link)}<a href="${esc(linkUrl(n.url || ""))}" target="_blank" rel="noopener">${esc(n.title)}</a> <span class="small muted">${esc(hostOf(n.url || ""))}</span>` : esc(n.title)}</h4>
     ${n.body ? `<div class="nt-body ${open || !long ? "" : "clip"}">${esc(n.body)}</div>${long ? `<button type="button" class="btn sm ghost" data-note-open="${esc(n.id)}">${open ? "Show less" : "Read more"}</button>` : ""}` : ""}
     ${fileRows(n)}
-    <div class="nt-act">${hub.db ? `<label class="btn sm ghost nt-attach">${filesOf(n).length ? "Attach another file" : "Attach PDF / file"}<input type="file" data-attach="${esc(n.id)}" accept=".pdf,application/pdf,image/*,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.ipynb,.zip" hidden></label>` : ""}<button type="button" class="btn sm ghost" data-note-edit="${esc(n.id)}">Edit</button><button type="button" class="btn sm ghost danger" data-note-del="${esc(n.id)}">${S.noteDel === n.id ? "Tap again to delete" : "Delete"}</button></div></article>`;
+    <div class="nt-act">${hub.db ? `<label class="btn sm ghost nt-attach" title="Attach a PDF or file">${filesOf(n).length ? "+ File" : "+ Attach PDF"}<input type="file" data-attach="${esc(n.id)}" accept=".pdf,application/pdf,image/*,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.ipynb,.zip" hidden></label>` : ""}<button type="button" class="btn sm ghost" data-note-edit="${esc(n.id)}">Edit</button><button type="button" class="btn sm ghost danger" data-note-del="${esc(n.id)}">${S.noteDel === n.id ? "Tap again to delete" : "Delete"}</button></div></article>`;
 }
 function renderNotes() {
   const box = $("#st-notes");
